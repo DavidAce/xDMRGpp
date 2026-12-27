@@ -1,7 +1,7 @@
 #pragma once
 
 #include <memory>
-namespace h5pp {
+namespace h5pp::inline v2 {
     class File;
 }
 

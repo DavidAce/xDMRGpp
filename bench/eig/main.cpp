@@ -34,21 +34,21 @@ void simps_preconditioner(void *x, int *ldx, void *y, int *ldy, int *blockSize, 
 std::string solve(const eig::settings &config, const h5pp::File &h5file, std::string_view group) {
     std::string tgt;
     {
-        auto dims  = h5file.readAttribute<std::array<long, 3>>(group, "dims");
-        auto time  = h5file.readAttribute<double>(group, "time");
-        auto iter  = h5file.readAttribute<long>(group, "iter");
-        auto eval  = h5file.readAttribute<double>(group, "eval");
-        auto rnorm = h5file.readAttribute<double>(group, "rnorm");
-        auto mv    = h5file.readAttribute<long>(group, "mv");
-        auto op    = h5file.readAttribute<long>(group, "op");
+        auto dims  = h5file.attribute(group, "dims").read<std::array<long, 3>>();
+        auto time  = h5file.attribute(group, "time").read<double>();
+        auto iter  = h5file.attribute(group, "iter").read<long>();
+        auto eval  = h5file.attribute(group, "eval").read<double>();
+        auto rnorm = h5file.attribute(group, "rnorm").read<double>();
+        auto mv    = h5file.attribute(group, "mv").read<long>();
+        auto op    = h5file.attribute(group, "op").read<long>();
         tgt = fmt::format("Target | iter {:>5} | op {:>5} | mv {:>7} | rnorm {:8.2e} | var {:>12.6e} | time {:>10.3f} s | dims {}", iter, op, mv, rnorm, eval,
                           time, dims);
     }
 
-    Eigen::Tensor<fp64, 3> mps   = h5file.readDataset<Eigen::Tensor<cx64, 3>>(fmt::format("{}/mps", group)).real();
-    auto                   mpo2  = h5file.readDataset<Eigen::Tensor<fp64, 4>>(fmt::format("{}/mpo2", group));
-    auto                   envL2 = h5file.readDataset<Eigen::Tensor<fp64, 3>>(fmt::format("{}/envL2", group));
-    auto                   envR2 = h5file.readDataset<Eigen::Tensor<fp64, 3>>(fmt::format("{}/envR2", group));
+    Eigen::Tensor<fp64, 3> mps   = h5file.dataset(fmt::format("{}/mps", group)).read<Eigen::Tensor<cx64, 3>>().real();
+    auto                   mpo2  = h5file.dataset(fmt::format("{}/mpo2", group)).read<Eigen::Tensor<fp64, 4>>();
+    auto                   envL2 = h5file.dataset(fmt::format("{}/envL2", group)).read<Eigen::Tensor<fp64, 3>>();
+    auto                   envR2 = h5file.dataset(fmt::format("{}/envR2", group)).read<Eigen::Tensor<fp64, 3>>();
 
     auto ham2 = MatVecMPO<double>(envL2, envR2, mpo2);
     auto dims = ham2.get_shape_mps();
@@ -126,12 +126,12 @@ int main() {
     //    configs[0].primme_projection = "primme_proj_refined";
 
     if(h5pp::fs::exists(filename)) {
-        auto                     h5file = h5pp::File(filename, h5pp::FilePermission::READONLY);
+        auto                     h5file = h5pp::File(filename, h5pp::FileAccess::READONLY);
         std::vector<std::string> msg;
 
         for(const auto &group : h5file.findGroups("eigs-")) {
-            auto size = h5file.readAttribute<long>(group, "size");
-            auto dims = h5file.readAttribute<std::array<long, 3>>(group, "dims");
+            auto size = h5file.attribute(group, "size").read<long>();
+            auto dims = h5file.attribute(group, "dims").read<std::array<long, 3>>();
             tools::log->info("Running group: {} | size {} | dims {}", group, size, dims);
             if(size > 1024) {
                 tools::log->warn("Skipping large problem. Comment this line to run more benchmarks.");

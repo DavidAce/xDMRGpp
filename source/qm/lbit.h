@@ -17,12 +17,12 @@ enum class LbitCircuitGateMatrixKind;
 enum class MeanType;
 template<typename Scalar>
 class StateFinite;
-namespace h5pp {
+namespace h5pp::inline v2 {
     class File;
-    namespace hid {
-        class h5t;
-    }
-};
+}
+namespace h5pp::hid {
+    class h5t;
+}
 
 namespace qm::lbit {
     template<typename Scalar>

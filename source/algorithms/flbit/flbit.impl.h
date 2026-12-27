@@ -920,11 +920,11 @@ void flbit<Scalar>::write_to_file(StorageEvent storage_event, CopyPolicy copy_po
     if(h5file and storage_event == StorageEvent::INIT) {
         using namespace settings::flbit;
         auto state_prefix = fmt::format("/fLBIT/{}", tensors.state->get_name());
-        h5file->createGroup(state_prefix);
-        h5file->writeAttribute(enum2sv(time_scale), state_prefix, "time_scale");
-        h5file->writeAttribute(time_num_steps, state_prefix, "time_num_steps");
-        h5file->writeAttribute(std::complex(time_start_real, time_start_imag), state_prefix, "time_start");
-        h5file->writeAttribute(std::complex(time_final_real, time_final_imag), state_prefix, "time_final");
+        h5file->group(state_prefix).create();
+        h5file->attribute(state_prefix, "time_scale").write(enum2sv(time_scale));
+        h5file->attribute(state_prefix, "time_num_steps").write(time_num_steps);
+        h5file->attribute(state_prefix, "time_start").write(std::complex(time_start_real, time_start_imag));
+        h5file->attribute(state_prefix, "time_final").write(std::complex(time_final_real, time_final_imag));
     }
 
     // Save the unitaries once
@@ -934,10 +934,10 @@ void flbit<Scalar>::write_to_file(StorageEvent storage_event, CopyPolicy copy_po
             if(uprop.circuit.empty()) throw except::logic_error("The unitary circuit is empty");
             qm::lbit::write_unitary_circuit_parameters(*h5file, "/fLBIT/model/unitary_circuit",
                                                        uprop.circuit); // Writes a table with gate parameters for resuming
-            h5file->writeAttribute(uprop.depth, "/fLBIT/model/unitary_circuit", "u_depth");
-            h5file->writeAttribute(uprop.fmix, "/fLBIT/model/unitary_circuit", "u_fmix");
-            h5file->writeAttribute(uprop.wkind, "/fLBIT/model/unitary_circuit", "u_wkind");
-            h5file->writeAttribute(uprop.mkind, "/fLBIT/model/unitary_circuit", "u_mkind");
+            h5file->attribute("/fLBIT/model/unitary_circuit", "u_depth").write(uprop.depth);
+            h5file->attribute("/fLBIT/model/unitary_circuit", "u_fmix").write(uprop.fmix);
+            h5file->attribute("/fLBIT/model/unitary_circuit", "u_wkind").write(uprop.wkind);
+            h5file->attribute("/fLBIT/model/unitary_circuit", "u_mkind").write(uprop.mkind);
         }
     }
     //    if(h5file and storage_event == StorageEvent::MODEL) {
@@ -964,7 +964,7 @@ void flbit<Scalar>::write_to_file(StorageEvent storage_event, CopyPolicy copy_po
     if(h5file and storage_event == StorageEvent::MODEL) {
         auto t_h5    = tid::tic_scope("h5");
         auto t_event = tid::tic_scope(enum2sv(storage_event), tid::highest);
-        if(h5file and h5file->linkExists("/fLBIT/model/lbits")) return;
+        if(h5file and h5file->link("/fLBIT/model/lbits").exists()) return;
         auto nsamps = settings::flbit::cls::num_rnd_circuits;
         if(nsamps > 0) {
             auto                usites   = std::vector<size_t>{settings::model::model_size};
@@ -982,50 +982,54 @@ void flbit<Scalar>::write_to_file(StorageEvent storage_event, CopyPolicy copy_po
             if(h5file and settings::storage::dataset::lbit_analysis::policy == StoragePolicy::INIT) {
                 // Put the sample dimension first so that we can collect many simulations in meld along the 0'th dim
                 auto label_dist = std::vector<std::string>{"sample", "|i-j|"};
-                auto shape_avgs = std::vector<long>{1, lbitSA.corravg.size()};
-                auto shape_data =
-                    std::vector<long>{safe_cast<long>(nsamps), safe_cast<long>(settings::model::model_size), safe_cast<long>(settings::model::model_size)};
+                h5pp::Dims                       shape_avgs{1, safe_cast<hsize_t>(lbitSA.corravg.size())};
+                auto                             model_size = safe_cast<hsize_t>(settings::model::model_size);
+                h5pp::Dims                       shape_data{safe_cast<hsize_t>(nsamps), model_size, model_size};
+                const h5pp::DatasetCreateOptions avg_creation{.dims = shape_avgs, .h5Layout = H5D_CHUNKED};
+                const h5pp::DatasetCreateOptions data_creation{.dims = shape_data, .h5Layout = H5D_CHUNKED};
+                const h5pp::DatasetWriteOptions  avg_write{.dims = shape_avgs};
+                const h5pp::DatasetWriteOptions  data_write{.dims = shape_data};
 
                 auto label_data = std::vector<std::string>{"sample", "i", "j"};
                 //                if(settings::storage::dataset::lbit_analysis::level >= StorageLevel::LIGHT) {
-                h5file->writeDataset(lbitSA.corrmat, "/fLBIT/model/lbits/corrmat", H5D_CHUNKED, shape_data);
-                h5file->writeAttribute(label_data, "/fLBIT/model/lbits/corrmat", "dimensions");
-                h5file->writeAttribute("The operator support matrix O(i,j) = (1/2^L) Tr(tau_i^z sigma_j^z)", "/fLBIT/model/lbits/corrmat", "description");
+                h5file->dataset("/fLBIT/model/lbits/corrmat").create(lbitSA.corrmat, data_creation).write(lbitSA.corrmat, data_write);
+                h5file->attribute("/fLBIT/model/lbits/corrmat", "dimensions").write(label_data);
+                h5file->attribute("/fLBIT/model/lbits/corrmat", "description").write("The operator support matrix O(i,j) = (1/2^L) Tr(tau_i^z sigma_j^z)");
                 //                }
                 //                if(settings::storage::dataset::lbit_analysis::level == StorageLevel::FULL) {
-                h5file->writeDataset(lbitSA.cls_avg_fit, "/fLBIT/model/lbits/cls_avg_fit");
-                h5file->writeDataset(lbitSA.cls_avg_rms, "/fLBIT/model/lbits/cls_avg_rms");
-                h5file->writeDataset(lbitSA.cls_avg_rsq, "/fLBIT/model/lbits/cls_avg_rsq");
-                h5file->writeDataset(lbitSA.cls_typ_fit, "/fLBIT/model/lbits/cls_typ_fit");
-                h5file->writeDataset(lbitSA.cls_typ_rms, "/fLBIT/model/lbits/cls_typ_rms");
-                h5file->writeDataset(lbitSA.cls_typ_rsq, "/fLBIT/model/lbits/cls_typ_rsq");
+                h5file->dataset("/fLBIT/model/lbits/cls_avg_fit").write(lbitSA.cls_avg_fit);
+                h5file->dataset("/fLBIT/model/lbits/cls_avg_rms").write(lbitSA.cls_avg_rms);
+                h5file->dataset("/fLBIT/model/lbits/cls_avg_rsq").write(lbitSA.cls_avg_rsq);
+                h5file->dataset("/fLBIT/model/lbits/cls_typ_fit").write(lbitSA.cls_typ_fit);
+                h5file->dataset("/fLBIT/model/lbits/cls_typ_rms").write(lbitSA.cls_typ_rms);
+                h5file->dataset("/fLBIT/model/lbits/cls_typ_rsq").write(lbitSA.cls_typ_rsq);
 
-                h5file->writeDataset(lbitSA.corravg, "/fLBIT/model/lbits/corravg", H5D_CHUNKED, shape_avgs);
-                h5file->writeAttribute(label_dist, "/fLBIT/model/lbits/corravg", "dimensions");
-                h5file->writeAttribute("Site arithmetic average <<O(|i-j|)>>", "/fLBIT/model/lbits/corravg", "description");
+                h5file->dataset("/fLBIT/model/lbits/corravg").create(lbitSA.corravg, avg_creation).write(lbitSA.corravg, avg_write);
+                h5file->attribute("/fLBIT/model/lbits/corravg", "dimensions").write(label_dist);
+                h5file->attribute("/fLBIT/model/lbits/corravg", "description").write("Site arithmetic average <<O(|i-j|)>>");
 
-                h5file->writeDataset(lbitSA.corrtyp, "/fLBIT/model/lbits/corrtyp", H5D_CHUNKED, shape_avgs);
-                h5file->writeAttribute(label_dist, "/fLBIT/model/lbits/corrtyp", "dimensions");
-                h5file->writeAttribute("Site geometric average <<O(|i-j|)>>_typ", "/fLBIT/model/lbits/corrtyp", "description");
+                h5file->dataset("/fLBIT/model/lbits/corrtyp").create(lbitSA.corrtyp, avg_creation).write(lbitSA.corrtyp, avg_write);
+                h5file->attribute("/fLBIT/model/lbits/corrtyp", "dimensions").write(label_dist);
+                h5file->attribute("/fLBIT/model/lbits/corrtyp", "description").write("Site geometric average <<O(|i-j|)>>_typ");
 
-                h5file->writeDataset(lbitSA.correrr, "/fLBIT/model/lbits/correrr", H5D_CHUNKED, shape_avgs);
-                h5file->writeAttribute(label_dist, "/fLBIT/model/lbits/correrr", "dimensions");
-                h5file->writeAttribute("Standard error of <<O(|i-j|)>>", "/fLBIT/model/lbits/correrr", "description");
+                h5file->dataset("/fLBIT/model/lbits/correrr").create(lbitSA.correrr, avg_creation).write(lbitSA.correrr, avg_write);
+                h5file->attribute("/fLBIT/model/lbits/correrr", "dimensions").write(label_dist);
+                h5file->attribute("/fLBIT/model/lbits/correrr", "description").write("Standard error of <<O(|i-j|)>>");
 
-                h5file->writeDataset(lbitSA.corroff, "/fLBIT/model/lbits/corroff", H5D_CHUNKED, shape_data);
-                h5file->writeAttribute(label_data, "/fLBIT/model/lbits/corroff", "dimensions");
-                h5file->writeAttribute("The operator support matrix with shifted columns O(i,j) --> O(i,|i-j|)", "/fLBIT/model/lbits/corroff", "description");
+                h5file->dataset("/fLBIT/model/lbits/corroff").create(lbitSA.corroff, data_creation).write(lbitSA.corroff, data_write);
+                h5file->attribute("/fLBIT/model/lbits/corroff", "dimensions").write(label_data);
+                h5file->attribute("/fLBIT/model/lbits/corroff", "description").write("The operator support matrix with shifted columns O(i,j) --> O(i,|i-j|)");
                 //                }
-                h5file->writeAttribute(udpths, "/fLBIT/model/lbits", "u_depth");
-                h5file->writeAttribute(ufmixs, "/fLBIT/model/lbits", "u_fmix");
-                h5file->writeAttribute(ulambdas, "/fLBIT/model/lbits", "u_lambda");
-                h5file->writeAttribute(enum2sv(uwkinds), "/fLBIT/model/lbits", "u_wkind");
-                h5file->writeAttribute(enum2sv(umkinds), "/fLBIT/model/lbits", "u_mkind");
-                h5file->writeAttribute(nsamps, "/fLBIT/model/lbits", "samples");
-                h5file->writeAttribute(randhf, "/fLBIT/model/lbits", "randomize_hfields");
-                h5file->writeAttribute(settings::flbit::cls::mpo_circuit_svd_bondlim, "/fLBIT/model/lbits", "u_bond");
-                h5file->writeAttribute(settings::flbit::cls::mpo_circuit_svd_trnclim, "/fLBIT/model/lbits", "u_trnc");
-                h5file->writeAttribute(settings::flbit::cls::mpo_circuit_switchdepth, "/fLBIT/model/lbits", "mpo_switchdepth");
+                h5file->attribute("/fLBIT/model/lbits", "u_depth").write(udpths);
+                h5file->attribute("/fLBIT/model/lbits", "u_fmix").write(ufmixs);
+                h5file->attribute("/fLBIT/model/lbits", "u_lambda").write(ulambdas);
+                h5file->attribute("/fLBIT/model/lbits", "u_wkind").write(enum2sv(uwkinds));
+                h5file->attribute("/fLBIT/model/lbits", "u_mkind").write(enum2sv(umkinds));
+                h5file->attribute("/fLBIT/model/lbits", "samples").write(nsamps);
+                h5file->attribute("/fLBIT/model/lbits", "randomize_hfields").write(randhf);
+                h5file->attribute("/fLBIT/model/lbits", "u_bond").write(settings::flbit::cls::mpo_circuit_svd_bondlim);
+                h5file->attribute("/fLBIT/model/lbits", "u_trnc").write(settings::flbit::cls::mpo_circuit_svd_trnclim);
+                h5file->attribute("/fLBIT/model/lbits", "mpo_switchdepth").write(settings::flbit::cls::mpo_circuit_switchdepth);
             }
         }
         if(settings::flbit::cls::exit_when_done) exit(0);
@@ -1085,9 +1089,9 @@ void flbit<Scalar>::write_to_file(StorageEvent storage_event, CopyPolicy copy_po
         }
         Eigen::VectorXd average = eigvals_all.array().colwise().mean();
         tools::log->info("opdm average: {::.15f}", average.transpose());
-        h5file->writeDataset(average, "/fLBIT/model/opdm-eigv");
-        h5file->writeAttribute("eigenvalues of the one-paricle densiy matrix: an exact step-function means non-interacting", "/fLBIT/model/opdm-eigv",
-                               "description");
+        h5file->dataset("/fLBIT/model/opdm-eigv").write(average);
+        h5file->attribute("/fLBIT/model/opdm-eigv", "description")
+            .write("eigenvalues of the one-paricle densiy matrix: an exact step-function means non-interacting");
         if(settings::flbit::opdm::exit_when_done) exit(0);
     }
 }

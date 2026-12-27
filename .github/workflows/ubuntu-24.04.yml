@@ -27,8 +27,9 @@ jobs:
       matrix:
         include:
           - { compiler: gcc,   manager: cmake, coverage: true  }
-          - { compiler: gcc,   manager: conan, coverage: false }
-          - { compiler: clang, manager: conan, coverage: false }
+          # Re-enable Conan jobs when h5pp 2.x is available on ConanCenter.
+          # - { compiler: gcc,   manager: conan, coverage: false }
+          # - { compiler: clang, manager: conan, coverage: false }
 
     steps:
       - uses: actions/checkout@v6
@@ -63,7 +64,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.INSTALL_DIR }}
-          key: ${{ github.workflow }}-${{ env.cache-name }}-deps-${{ hashFiles('CMakePresets.json', 'cmake/**/*.cmake', 'conanfile.*') }}
+          key: ${{ github.workflow }}-${{ env.cache-name }}-deps-${{ hashFiles('CMakePresets.json', 'cmake/**/*.cmake', 'cmake/**/CMakeLists.txt', 'conanfile.*') }}
           restore-keys: |
             ${{ github.workflow }}-${{ env.cache-name }}-deps-
 

@@ -25,7 +25,7 @@ void clean_up() {
     if(not tools::h5io::h5_tmp_part_path.empty()) {
         try {
             tools::logger::log->info("Cleaning up temporary file: [{}]", tools::h5io::h5_tmp_part_path);
-            h5pp::hdf5::moveFile(tools::h5io::h5_tmp_part_path, tools::h5io::h5_tgt_part_path, h5pp::FilePermission::REPLACE);
+            h5pp::hdf5::moveFile(tools::h5io::h5_tmp_part_path, tools::h5io::h5_tgt_part_path, h5pp::FileAccess::REPLACE);
             tools::h5io::h5_tmp_part_path.clear();
         } catch(const std::exception &err) { tools::logger::log->info("Cleaning not needed: {}", err.what()); }
     }
@@ -157,8 +157,8 @@ int main(int argc, char *argv[]) {
     }
 
     // Set file permissions
-    auto perm = h5pp::FilePermission::READWRITE;
-    if(replace) perm = h5pp::FilePermission::REPLACE;
+    auto perm = h5pp::FileAccess::READWRITE;
+    if(replace) perm = h5pp::FileAccess::REPLACE;
 
     h5pp::fs::path tgt_path = tgt_dir / tgt_file; // File path for the main merge file
     tools::logger::log->info("Merge into target file {}", tgt_path.string());
@@ -324,7 +324,7 @@ int main(int argc, char *argv[]) {
                 H5Eprint(H5E_DEFAULT, stderr);
                 tools::logger::log->error("Error opening target file: {}", ex.what());
                 tools::logger::log->error("Replacing broken file: [{}]", tools::h5io::h5_tgt_part_path);
-                h5_tgt_part = h5pp::File(tools::h5io::h5_tgt_part_path, h5pp::FilePermission::REPLACE, verbosity_h5pp);
+                h5_tgt_part = h5pp::File(tools::h5io::h5_tgt_part_path, h5pp::FileAccess::REPLACE, verbosity_h5pp);
             }
             //            auto h5_tgt = h5pp::File(h5_tgt_path, perm, verbosity_h5pp);
             tools::h5dbg::assert_no_dangling_ids(h5_tgt_part, __FUNCTION__, __LINE__); // Check that there are no open HDF5 handles
@@ -352,7 +352,7 @@ int main(int argc, char *argv[]) {
             if(use_tmp) {
                 tools::h5io::h5_tmp_part_path = (tmp_dir / tgt_file).string();
                 tools::logger::log->info("Moving to {} -> {}", h5_tgt_part.getFilePath(), tools::h5io::h5_tmp_part_path);
-                h5_tgt_part.moveFileTo(tools::h5io::h5_tmp_part_path, h5pp::FilePermission::REPLACE);
+                h5_tgt_part.moveFileTo(tools::h5io::h5_tmp_part_path, h5pp::FileAccess::REPLACE);
             }
 
             // Load database
@@ -481,7 +481,7 @@ int main(int argc, char *argv[]) {
                 auto       t_open = tid::tic_scope("open");
                 h5pp::File h5_src;
                 try {
-                    h5_src = h5pp::File(src_abs.string(), h5pp::FilePermission::READONLY, verbosity_h5pp);
+                    h5_src = h5pp::File(src_abs.string(), h5pp::FileAccess::READONLY, verbosity_h5pp);
                     // h5_src.setDriver_core(false, 10 * 1024 * 1024);
                     // h5_src.setDriver_sec2();
                     //                 h5_src.setDriver_core();
@@ -493,8 +493,8 @@ int main(int argc, char *argv[]) {
                     continue;
                 }
                 try {
-                    if(not h5_src.linkExists("common/finished_all")) { throw except::load_error("could not find dataset [common/finished_all]"); }
-                    if(finished and not h5_src.readDataset<bool>("common/finished_all")) { throw except::load_error("simulation has not finished"); }
+                    if(not h5_src.link("common/finished_all").exists()) { throw except::load_error("could not find dataset [common/finished_all]"); }
+                    if(finished and not h5_src.dataset("common/finished_all").read<bool>()) { throw except::load_error("simulation has not finished"); }
                     for(const auto &req : src_reqs) {
                         auto path = h5pp::fs::path(req);
                         auto name = h5pp::fs::path(req).filename().string();
@@ -563,7 +563,7 @@ int main(int argc, char *argv[]) {
 
             if(use_tmp) {
                 tools::logger::log->info("Moving to {} -> {}", h5_tgt_part.getFilePath(), tools::h5io::h5_tgt_part_path);
-                h5_tgt_part.moveFileTo(tools::h5io::h5_tgt_part_path, h5pp::FilePermission::REPLACE);
+                h5_tgt_part.moveFileTo(tools::h5io::h5_tgt_part_path, h5pp::FileAccess::REPLACE);
             }
             tools::logger::log->info("Results written to file {}", tools::h5io::h5_tgt_part_path);
             tools::h5dbg::assert_no_dangling_ids(h5_tgt_part, __FUNCTION__, __LINE__); // Check that there are no open HDF5 handles
@@ -575,7 +575,7 @@ int main(int argc, char *argv[]) {
     // Now id 1 can merge the files into one final file
     if(mpi::world.id == 0) {
         tools::logger::log->info("Creating main file for external links: {}", tgt_path.string());
-        auto h5_tgt   = h5pp::File(tgt_path, h5pp::FilePermission::REPLACE, verbosity_h5pp);
+        auto h5_tgt   = h5pp::File(tgt_path, h5pp::FileAccess::REPLACE, verbosity_h5pp);
         auto tgt_stem = h5pp::fs::path(tgt_path).stem().string();
         auto failpath = tgt_dir / "failed.job";
         auto failfile = std::ofstream(failpath.string(), std::ios::trunc | std::ios_base::out);
@@ -585,7 +585,7 @@ int main(int argc, char *argv[]) {
             if(obj.is_regular_file() and obj.path().extension() == ".h5") {
                 if(obj.path().filename() != tgt_file and obj.path().stem().string().find(tgt_stem) != std::string::npos) {
                     // Found a file that we can link!
-                    auto h5_ext = h5pp::File(obj.path().string(), h5pp::FilePermission::READONLY, verbosity_h5pp);
+                    auto h5_ext = h5pp::File(obj.path().string(), h5pp::FileAccess::READONLY, verbosity_h5pp);
                     // Find the path to the algorithm in this external file
                     auto algo_groups = h5_ext.findGroups(algo, "/", -1, -1); // Need any number of hits (-1) at any recursive depth (-1)
                     if(algo_groups.empty()) {
@@ -598,7 +598,7 @@ int main(int argc, char *argv[]) {
                             // We don't care about the environment group here
                             continue;
                         }
-                        bool linkExists = h5_tgt.linkExists(algo_group);
+                        bool linkExists = h5_tgt.link(algo_group).exists();
                         if(linkExists) {
                             tools::logger::log->error("The link [{}] is already in the target file [{}]", algo_group, h5_tgt.getFileName());
                             continue;
@@ -607,7 +607,7 @@ int main(int argc, char *argv[]) {
                         auto tgt_link = h5pp::fs::proximate(obj.path(), tgt_dir);
                         tools::logger::log->info("Creating external link: {} -> {}", algo_group, tgt_link.string());
 
-                        h5_tgt.createExternalLink(tgt_link.string(), algo_group, algo_group);
+                        h5_tgt.link(algo_group).createExternalLink(tgt_link.string(), algo_group);
                     }
                 }
             }

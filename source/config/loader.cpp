@@ -53,8 +53,8 @@ std::string Loader::get_config_file_as_string() {
         }
         file.close();
     } else if(file_path.extension() == ".h5") {
-        h5pp::File file(file_path.string(), h5pp::FilePermission::READONLY);
-        return file.readDataset<std::string>("common/config_file_contents");
+        h5pp::File file(file_path.string(), h5pp::FileAccess::READONLY);
+        return file.dataset("common/config_file_contents").read<std::string>();
     } else {
         throw std::runtime_error(
             fmt::format("Tried to read config from file with unknown extension [{}], expected .h5 or .config", file_path.filename().string()));

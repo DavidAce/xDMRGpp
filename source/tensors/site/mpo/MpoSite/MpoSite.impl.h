@@ -580,15 +580,16 @@ void MpoSite<Scalar>::print_parameter_values() const {
 template<typename Scalar>
 void MpoSite<Scalar>::save_mpo(h5pp::File &file, std::string_view mpo_prefix) const {
     std::string dataset_name = fmt::format("{}/H_{}", mpo_prefix, get_position());
-    file.writeDataset(MPO_energy_shifted_view(Scalar{}), dataset_name, H5D_layout_t::H5D_CONTIGUOUS);
-    file.writeAttribute(get_position(), dataset_name, "position");
+    auto        mpo          = MPO_energy_shifted_view(Scalar{});
+    file.dataset(dataset_name).create(mpo, h5pp::DatasetCreateOptions{.h5Layout = H5D_CONTIGUOUS}).write(mpo);
+    file.attribute(dataset_name, "position").write(get_position());
     for(auto &params : get_parameters()) {
-        if(params.second.type() == typeid(double)) file.writeAttribute(std::any_cast<double>(params.second), dataset_name, params.first);
-        if(params.second.type() == typeid(size_t)) file.writeAttribute(std::any_cast<size_t>(params.second), dataset_name, params.first);
-        if(params.second.type() == typeid(uint64_t)) file.writeAttribute(std::any_cast<uint64_t>(params.second), dataset_name, params.first);
-        if(params.second.type() == typeid(int)) file.writeAttribute(std::any_cast<int>(params.second), dataset_name, params.first);
-        if(params.second.type() == typeid(bool)) file.writeAttribute(std::any_cast<bool>(params.second), dataset_name, params.first);
-        if(params.second.type() == typeid(std::string)) file.writeAttribute(std::any_cast<std::string>(params.second), dataset_name, params.first);
+        if(params.second.type() == typeid(double)) file.attribute(dataset_name, params.first).write(std::any_cast<double>(params.second));
+        if(params.second.type() == typeid(size_t)) file.attribute(dataset_name, params.first).write(std::any_cast<size_t>(params.second));
+        if(params.second.type() == typeid(uint64_t)) file.attribute(dataset_name, params.first).write(std::any_cast<uint64_t>(params.second));
+        if(params.second.type() == typeid(int)) file.attribute(dataset_name, params.first).write(std::any_cast<int>(params.second));
+        if(params.second.type() == typeid(bool)) file.attribute(dataset_name, params.first).write(std::any_cast<bool>(params.second));
+        if(params.second.type() == typeid(std::string)) file.attribute(dataset_name, params.first).write(std::any_cast<std::string>(params.second));
     }
 }
 
@@ -596,22 +597,22 @@ template<typename Scalar>
 void MpoSite<Scalar>::load_mpo(const h5pp::File &file, std::string_view mpo_prefix) {
     std::string mpo_dset = fmt::format("{}/H_{}", mpo_prefix, get_position());
     TableMap    map;
-    if(file.linkExists(mpo_dset)) {
-        auto param_names = file.getAttributeNames(mpo_dset);
+    if(file.link(mpo_dset).exists()) {
+        auto param_names = file.link(mpo_dset).getAttributeNames();
         for(auto &param_name : param_names) {
-            auto param_type = file.getTypeInfoAttribute(mpo_dset, param_name);
+            auto param_type = file.attribute(mpo_dset, param_name).getTypeInfo();
             if(param_type.cppTypeIndex) {
-                if(param_type.cppTypeIndex.value() == typeid(double)) map[param_name] = file.readAttribute<double>(mpo_dset, param_name);
-                if(param_type.cppTypeIndex.value() == typeid(size_t)) map[param_name] = file.readAttribute<size_t>(mpo_dset, param_name);
-                if(param_type.cppTypeIndex.value() == typeid(uint64_t)) map[param_name] = file.readAttribute<uint64_t>(mpo_dset, param_name);
-                if(param_type.cppTypeIndex.value() == typeid(int)) map[param_name] = file.readAttribute<int>(mpo_dset, param_name);
-                if(param_type.cppTypeIndex.value() == typeid(bool)) map[param_name] = file.readAttribute<bool>(mpo_dset, param_name);
-                if(param_type.cppTypeIndex.value() == typeid(std::string)) map[param_name] = file.readAttribute<std::string>(mpo_dset, param_name);
+                if(param_type.cppTypeIndex.value() == typeid(double)) map[param_name] = file.attribute(mpo_dset, param_name).read<double>();
+                if(param_type.cppTypeIndex.value() == typeid(size_t)) map[param_name] = file.attribute(mpo_dset, param_name).read<size_t>();
+                if(param_type.cppTypeIndex.value() == typeid(uint64_t)) map[param_name] = file.attribute(mpo_dset, param_name).read<uint64_t>();
+                if(param_type.cppTypeIndex.value() == typeid(int)) map[param_name] = file.attribute(mpo_dset, param_name).read<int>();
+                if(param_type.cppTypeIndex.value() == typeid(bool)) map[param_name] = file.attribute(mpo_dset, param_name).read<bool>();
+                if(param_type.cppTypeIndex.value() == typeid(std::string)) map[param_name] = file.attribute(mpo_dset, param_name).read<std::string>();
             }
         }
         set_parameters(map);
         build_mpo();
-        if(tenx::VectorMap(MPO()) != tenx::VectorCast(file.readDataset<Eigen::Tensor<Scalar, 4>>(mpo_dset)))
+        if(tenx::VectorMap(MPO()) != tenx::VectorCast(file.dataset(mpo_dset).read<Eigen::Tensor<Scalar, 4>>()))
             throw std::runtime_error("Built MPO does not match the MPO on file");
     } else {
         throw except::runtime_error("Could not load MPO. Dataset [{}] does not exist", mpo_dset);

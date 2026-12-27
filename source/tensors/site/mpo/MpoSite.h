@@ -16,7 +16,7 @@
 #include <unsupported/Eigen/CXX11/Tensor>
 #include <vector>
 
-namespace h5pp {
+namespace h5pp::inline v2 {
     class File;
 }
 enum class ModelType;

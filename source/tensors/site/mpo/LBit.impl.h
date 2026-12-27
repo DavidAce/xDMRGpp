@@ -577,15 +577,15 @@ void LBit<Scalar>::set_averages([[maybe_unused]] std::vector<TableMap> lattice_p
 
 template<typename Scalar>
 void LBit<Scalar>::save_hamiltonian(h5pp::File &file, std::string_view table_path) const {
-    if(not file.linkExists(table_path)) file.createTable(h5tb.get_h5_type(), table_path, "LBIT");
-    file.appendTableRecords(h5tb.param, table_path);
+    if(not file.link(table_path).exists()) file.table(table_path).create(h5tb.get_h5_type(), "LBIT");
+    file.table(table_path).appendRecords(h5tb.param);
 }
 
 template<typename Scalar>
 void LBit<Scalar>::load_hamiltonian(const h5pp::File &file, std::string_view model_prefix) {
     auto ham_table = fmt::format("{}/hamiltonian", model_prefix);
-    if(file.linkExists(ham_table)) {
-        h5tb.param                       = file.readTableRecords<h5tb_lbit::table>(ham_table, position);
+    if(file.link(ham_table).exists()) {
+        h5tb.param                       = file.table(ham_table).readRecords<h5tb_lbit::table>(position);
         all_mpo_parameters_have_been_set = true;
     } else {
         throw except::runtime_error("Could not load MPO. Table [{}] does not exist", ham_table);

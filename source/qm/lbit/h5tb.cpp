@@ -3,7 +3,7 @@
 #include "config/enums/LbitCircuitGateWeightKind.h"
 #include "debug/exceptions.h"
 #include "tools/common/log.h"
-#include <h5pp/details/h5ppType.h>
+#include <h5pp/h5ppType.h>
 #include <hdf5.h>
 
 const h5pp::hid::h5t qm::lbit::UnitaryGateParameters::get_h5_type() {

@@ -66,17 +66,9 @@ To add another model, one currently has to implement a new MPO and derive from `
 The following software is required to build the project:
 
 - C++23 compiler (tested with GCC 14 and newer, and Clang 19)
-- CMake version >= 3.24 to use presets
+- CMake 3.26 or newer. The shipped presets require CMake 3.28 or newer.
 
-Conan 2 is optional, but recommended if you want to use the Conan-based presets or dependency provider.
-To use Conan:
-
-```
-pip install conan
-conan profile detect
-conan remote add conan-dmrg https://neumann.theophys.kth.se/artifactory/api/conan/conan-dmrg
-```
-The conan-dmrg remote is needed to download the latest version of [**h5pp**](https://github.com/DavidAce/h5pp).
+Use a CMake dependency provider preset to download h5pp `v2.0.0-rc.2`. Conan builds are temporarily unavailable while the project uses the h5pp 2.0 release candidate.
 
 
 ## Dependencies
@@ -121,7 +113,7 @@ take one of these strings:
 |----------------------|-------------|
 | `find` **(default)** | Use CMake's `find_package` to locate dependencies already available in the environment. |
 | `cmake`              | Use the CMake dependency provider to download and install dependencies during configure. |
-| `conan`              | Use Conan-based dependency resolution. The presets with `conan` in their name also enable the Conan dependency provider. |
+| `conan`              | Temporarily unavailable during the h5pp 2.0 release candidate. |
 
 
 ## CMake Options

@@ -76,13 +76,13 @@ void AlgorithmLauncher::start_h5file() {
                     // in which case we consult settings::storage::file_resume_policy, to either exit or keep going
                     // and consult .cfg if there is anything more to be done.
 
-                    if(not h5file->linkExists("common/finished_all"))
+                    if(not h5file->link("common/finished_all").exists())
                         throw except::runtime_error("Could not find link common/finished_all in file: {}", fmw::wrap(settings::storage::output_filepath));
-                    auto finished_all = h5file->readDataset<bool>("common/finished_all");
+                    auto finished_all = h5file->dataset("common/finished_all").read<bool>();
 
                     // For fLBIT simulations we can check if we actually got the expected number of iterations
-                    auto time_num_steps    = h5file->readAttribute<std::optional<size_t>>("fLBIT/state_real", "time_num_steps");
-                    auto measurements_iter = h5file->readAttribute<std::optional<size_t>>("fLBIT/state_real/measurements", "iter");
+                    auto time_num_steps    = h5file->attribute("fLBIT/state_real", "time_num_steps").read<std::optional<size_t>>();
+                    auto measurements_iter = h5file->attribute("fLBIT/state_real/measurements", "iter").read<std::optional<size_t>>();
                     if(time_num_steps.has_value() and measurements_iter.has_value()) {
                         if(measurements_iter.value() < time_num_steps.value()) {
                             tools::log->info("Detected missing iterations in 'fLBIT/state_real'");
@@ -129,27 +129,27 @@ void AlgorithmLauncher::start_h5file() {
         h5file = std::make_shared<h5pp::File>(settings::storage::output_filepath, h5pp::FileAccess::COLLISION_FAIL);
     }
     h5file->setCompressionLevel(settings::storage::compression_level);
-    if(h5file) h5file->writeDataset(false, "common/finished_all");
+    if(h5file) h5file->dataset("common/finished_all").write(false);
 
     // Put git metadata in file
-    h5file->writeDataset(debug::datetime(), ".env/xDMRG++/exec/datetime");
-    h5file->writeDataset(debug::hostname(), ".env/xDMRG++/exec/hostname");
-    h5file->writeDataset(debug::cpu_info(), ".env/xDMRG++/exec/cpu_type");
-    h5file->writeDataset(env::build::datetime, ".env/xDMRG++/build/datetime");
-    h5file->writeDataset(env::build::hostname, ".env/xDMRG++/build/hostname");
-    h5file->writeDataset(env::build::cpu_type, ".env/xDMRG++/build/cpu_type");
-    h5file->writeDataset(env::build::os_name, ".env/xDMRG++/build/os_name");
-    h5file->writeDataset(env::build::os_release, ".env/xDMRG++/build/os_release");
-    h5file->writeDataset(env::build::os_version, ".env/xDMRG++/build/os_version");
-    h5file->writeDataset(env::build::os_platform, ".env/xDMRG++/build/os_platform");
-    h5file->writeDataset(env::build::compiler, ".env/xDMRG++/build/compiler");
-    h5file->writeDataset(env::build::compiler_flags, ".env/xDMRG++/build/compiler_flags");
-    h5file->writeDataset(env::build::linker_flags, ".env/xDMRG++/build/linker_flags");
-    h5file->writeDataset(env::git::branch, ".env/xDMRG++/git/branch");
-    h5file->writeDataset(env::git::commit_hash, ".env/xDMRG++/git/commit");
-    h5file->writeDataset(env::git::revision, ".env/xDMRG++/git/revision");
-    h5file->writeDataset(settings::input::seed, "common/seed");
-    h5file->writeDataset(settings::input::config_filename, "common/config_filename");
+    h5file->dataset(".env/xDMRG++/exec/datetime").write(debug::datetime());
+    h5file->dataset(".env/xDMRG++/exec/hostname").write(debug::hostname());
+    h5file->dataset(".env/xDMRG++/exec/cpu_type").write(debug::cpu_info());
+    h5file->dataset(".env/xDMRG++/build/datetime").write(env::build::datetime);
+    h5file->dataset(".env/xDMRG++/build/hostname").write(env::build::hostname);
+    h5file->dataset(".env/xDMRG++/build/cpu_type").write(env::build::cpu_type);
+    h5file->dataset(".env/xDMRG++/build/os_name").write(env::build::os_name);
+    h5file->dataset(".env/xDMRG++/build/os_release").write(env::build::os_release);
+    h5file->dataset(".env/xDMRG++/build/os_version").write(env::build::os_version);
+    h5file->dataset(".env/xDMRG++/build/os_platform").write(env::build::os_platform);
+    h5file->dataset(".env/xDMRG++/build/compiler").write(env::build::compiler);
+    h5file->dataset(".env/xDMRG++/build/compiler_flags").write(env::build::compiler_flags);
+    h5file->dataset(".env/xDMRG++/build/linker_flags").write(env::build::linker_flags);
+    h5file->dataset(".env/xDMRG++/git/branch").write(env::git::branch);
+    h5file->dataset(".env/xDMRG++/git/commit").write(env::git::commit_hash);
+    h5file->dataset(".env/xDMRG++/git/revision").write(env::git::revision);
+    h5file->dataset("common/seed").write(settings::input::seed);
+    h5file->dataset("common/config_filename").write(settings::input::config_filename);
 }
 
 void AlgorithmLauncher::setup_temp_path() {
@@ -168,7 +168,7 @@ void AlgorithmLauncher::setup_temp_path() {
 }
 
 void AlgorithmLauncher::run_algorithms() {
-    if(h5file) h5file->writeDataset(false, "common/finished_all");
+    if(h5file) h5file->dataset("common/finished_all").write(false);
     switch(settings::precision::algoScalar) {
         #if defined(DMRG_ENABLE_FP32)
         case ScalarType::FP32: {
@@ -254,7 +254,7 @@ void AlgorithmLauncher::run_algorithms() {
     }
 
     if(h5file) {
-        h5file->writeDataset(true, "common/finished_all");
+        h5file->dataset("common/finished_all").write(true);
         tools::log->info("Simulation data written to file: {}", settings::storage::tmp::hdf5_final_path);
     }
     tools::log->info("All simulations finished");

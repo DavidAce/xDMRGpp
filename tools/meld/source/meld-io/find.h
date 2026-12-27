@@ -1,7 +1,7 @@
 #pragma once
 
-#include <h5pp/details/h5ppFilesystem.h>
-#include <h5pp/details/h5ppFormat.h>
+#include <h5pp/h5ppFilesystem.h>
+#include <h5pp/h5ppFormat.h>
 #include <vector>
 
 namespace tools::io {

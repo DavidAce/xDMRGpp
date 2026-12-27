@@ -2,9 +2,9 @@
 #include "config/enums.h"
 #include "general/text.h"
 #include <deque>
-#include <h5pp/details/h5ppFormat.h>
-#include <h5pp/details/h5ppHid.h>
-#include <h5pp/details/h5ppInfo.h>
+#include <h5pp/h5ppFormat.h>
+#include <h5pp/h5ppHid.h>
+#include <h5pp/h5ppInfo.h>
 #include <set>
 #include <string>
 #include <string_view>

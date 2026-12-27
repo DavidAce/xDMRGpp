@@ -43,9 +43,17 @@ std::string tools::h5dbg::get_hid_string_details(const hid_t &id) {
     return msg;
 }
 
+namespace {
+    // These diagnostics run after the caller has released its retained h5pp objects.
+    h5pp::hid::h5f open_for_diagnostics(const h5pp::File &file) {
+        const auto mode = file.getFileAccess() == h5pp::FileAccess::READONLY ? H5F_ACC_RDONLY : H5F_ACC_RDWR;
+        return H5Fopen(file.getFilePath().c_str(), mode, file.plists.fileAccess);
+    }
+}
+
 void tools::h5dbg::print_dangling_ids(const h5pp::File &file, std::string_view func, int line, unsigned obj) {
     // Check that there are no open HDF5 handles
-    h5pp::hid::h5f handle       = file.openFileHandle();
+    h5pp::hid::h5f handle       = open_for_diagnostics(file);
     auto           ssize_objids = H5Fget_obj_count(handle, obj);
     if(ssize_objids > 1) {
         tools::logger::log->info("File [{}] has {} open ids at {} line {}", file.getFileName(), ssize_objids, func, line);
@@ -70,7 +78,7 @@ void tools::h5dbg::print_dangling_ids(const h5pp::File &file, std::string_view f
 }
 void tools::h5dbg::assert_no_dangling_ids(const h5pp::File &file, std::string_view func, int line, unsigned obj) {
     // Check that there are no open HDF5 handles
-    h5pp::hid::h5f handle       = file.openFileHandle();
+    h5pp::hid::h5f handle       = open_for_diagnostics(file);
     auto           ssize_objids = H5Fget_obj_count(handle, obj);
     if(ssize_objids > 1) {
         tools::logger::log->info("File [{}] has {} open ids at {} line {}", file.getFileName(), ssize_objids, func, line);

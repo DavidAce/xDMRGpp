@@ -10,7 +10,7 @@
 #include <optional>
 #include <vector>
 
-namespace h5pp {
+namespace h5pp::inline v2 {
     class File;
 }
 namespace spdlog {

@@ -64,35 +64,35 @@ void tools::finite::h5::load::state(const h5pp::File &h5file, std::string_view s
         auto mps_info = tools::common::h5::resume::find_fully_stored_mps(h5file, state_prefix);
         if(mps_info.empty()) throw except::load_error("No mps with StorageLevel::FULL are stored under [{}]", state_prefix);
         info            = mps_info.back();
-        auto model_size = h5file.readAttribute<size_t>(info.pfx, "model_size");
-        auto algo_type  = h5file.readAttribute<AlgorithmType>(info.pfx, "algo_type");
+        auto model_size = h5file.attribute(info.pfx, "model_size").read<size_t>();
+        auto algo_type  = h5file.attribute(info.pfx, "algo_type").read<AlgorithmType>();
 
         state.mps_sites.clear();
         state.set_algorithm(algo_type);
         for(long pos = 0; pos < safe_cast<long>(model_size); ++pos) {
             auto dset_M_name = fmt::format("{}/M_{}", info.pfx, pos);
-            auto position    = h5file.readAttribute<long>(dset_M_name, "position");
+            auto position    = h5file.attribute(dset_M_name, "position").read<long>();
             if(position != pos) { throw except::load_error("MPS position mismatch: dataset {} has position {} but expected {}", dset_M_name, position, pos); }
-            auto typeInfo = h5file.getTypeInfoDataset(dset_M_name);
+            auto typeInfo = h5file.dataset(dset_M_name).getTypeInfo();
 
             if(typeInfo.cppTypeIndex.has_value() and typeInfo.cppTypeIndex.value() == typeid(double)) {
-                auto M     = h5file.readDataset<Eigen::Tensor<double, 3>>(dset_M_name);
-                auto L     = h5file.readAttribute<Eigen::Tensor<double, 1>>(dset_M_name, "L");
-                auto error = h5file.readAttribute<double>(dset_M_name, "truncation_error");
-                auto label = h5file.readAttribute<std::string>(dset_M_name, "label");
+                auto M     = h5file.dataset(dset_M_name).read<Eigen::Tensor<double, 3>>();
+                auto L     = h5file.attribute(dset_M_name, "L").read<Eigen::Tensor<double, 1>>();
+                auto error = h5file.attribute(dset_M_name, "truncation_error").read<double>();
+                auto label = h5file.attribute(dset_M_name, "label").read<std::string>();
                 state.mps_sites.emplace_back(std::make_unique<MpsSite<Scalar>>(M, L, position, error, label));
             } else {
-                auto M     = h5file.readDataset<Eigen::Tensor<cx64, 3>>(dset_M_name);
-                auto L     = h5file.readAttribute<Eigen::Tensor<double, 1>>(dset_M_name, "L");
-                auto error = h5file.readAttribute<double>(dset_M_name, "truncation_error");
-                auto label = h5file.readAttribute<std::string>(dset_M_name, "label");
+                auto M     = h5file.dataset(dset_M_name).read<Eigen::Tensor<cx64, 3>>();
+                auto L     = h5file.attribute(dset_M_name, "L").read<Eigen::Tensor<double, 1>>();
+                auto error = h5file.attribute(dset_M_name, "truncation_error").read<double>();
+                auto label = h5file.attribute(dset_M_name, "label").read<std::string>();
                 state.mps_sites.emplace_back(std::make_unique<MpsSite<Scalar>>(M, L, position, error, label));
             }
 
-            auto isCenter = h5file.readAttribute<bool>(dset_M_name, "isCenter");
+            auto isCenter = h5file.attribute(dset_M_name, "isCenter").read<bool>();
             if(isCenter) {
-                auto LC       = h5file.readAttribute<Eigen::Tensor<double, 1>>(dset_M_name, "LC");
-                auto error_LC = h5file.readAttribute<double>(dset_M_name, "truncation_error_LC");
+                auto LC       = h5file.attribute(dset_M_name, "LC").read<Eigen::Tensor<double, 1>>();
+                auto error_LC = h5file.attribute(dset_M_name, "truncation_error_LC").read<double>();
                 state.mps_sites.back()->set_LC(LC, error_LC);
             }
             tools::log->trace("Loaded mps: {}({})", state.mps_sites.back()->get_label(), state.mps_sites.back()->get_position());
@@ -107,8 +107,8 @@ void tools::finite::h5::load::model(const h5pp::File &h5file, AlgorithmType algo
         // Find the path to the model
         auto table_path = fmt::format("{}/hamiltonian", model_path);
         tools::log->info("Loading hamiltonian from table: [{}]", table_path);
-        auto model_type = h5file.readAttribute<ModelType>(table_path, "model_type");
-        auto model_size = h5file.readAttribute<size_t>(table_path, "model_size");
+        auto model_type = h5file.attribute(table_path, "model_type").read<ModelType>();
+        auto model_size = h5file.attribute(table_path, "model_size").read<size_t>();
         if(model_type != settings::model::model_type)
             throw std::runtime_error(
                 fmt::format("model_type [{}] != settings::model::model_type [{}]", enum2sv(model_type), enum2sv(settings::model::model_type)));
@@ -152,10 +152,10 @@ void tools::finite::h5::load::validate(const h5pp::File &h5file, std::string_vie
     if(algo_type == AlgorithmType::fLBIT) {
         // Check that the time limits are the same
         tools::log->info("Validating time series: [{}]", state_prefix);
-        auto time_scale          = h5file.readAttribute<std::optional<std::string>>(state_prefix, "time_scale");
-        auto time_start          = h5file.readAttribute<std::optional<cx64>>(state_prefix, "time_start");
-        auto time_final          = h5file.readAttribute<std::optional<cx64>>(state_prefix, "time_final");
-        auto time_num_steps      = h5file.readAttribute<std::optional<uint64_t>>(state_prefix, "time_num_steps");
+        auto time_scale          = h5file.attribute(state_prefix, "time_scale").read<std::optional<std::string>>();
+        auto time_start          = h5file.attribute(state_prefix, "time_start").read<std::optional<cx64>>();
+        auto time_final          = h5file.attribute(state_prefix, "time_final").read<std::optional<cx64>>();
+        auto time_num_steps      = h5file.attribute(state_prefix, "time_num_steps").read<std::optional<uint64_t>>();
         auto expected_time_start = cx64(settings::flbit::time_start_real, settings::flbit::time_start_imag);
         auto expected_time_final = cx64(settings::flbit::time_final_real, settings::flbit::time_final_imag);
         if(time_scale.has_value() and time_scale.value() != enum2sv(settings::flbit::time_scale)) {
@@ -185,7 +185,7 @@ void tools::finite::h5::load::validate(const h5pp::File &h5file, std::string_vie
     if(algo_type != AlgorithmType::fLBIT) {
         auto measurements_path = fmt::format("{}/measurements", state_prefix);
         auto expected_measurements =
-            h5file.readTableRecords<std::optional<typename h5pp_table_measurements_finite<Scalar>::table>>(measurements_path, h5pp::TableSelection::LAST);
+            h5file.table(measurements_path).readRecords<std::optional<typename h5pp_table_measurements_finite<Scalar>::table>>(h5pp::TableSelection::LAST);
         if(expected_measurements.has_value() and expected_measurements.value().iter == status.iter) {
             // In this case we have loaded state_real from file.
             // In the fLBIT case, the MPO's belong to state_lbit, so measuring the energy on state_real w.r.t the lbit-hamiltonian makes no sense.

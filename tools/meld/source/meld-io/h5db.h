@@ -2,12 +2,12 @@
 #include "general/enums.h"
 #include "meld-io/id.h"
 #include "meld-io/meta.h"
-#include <h5pp/details/h5ppFilesystem.h>
-#include <h5pp/details/h5ppInfo.h>
+#include <h5pp/h5ppFilesystem.h>
+#include <h5pp/h5ppInfo.h>
 #include <string>
 #include <unordered_map>
 #include <vector>
-namespace h5pp {
+namespace h5pp::inline v2 {
     class File;
 }
 

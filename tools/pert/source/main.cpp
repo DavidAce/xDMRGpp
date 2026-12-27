@@ -33,7 +33,7 @@ int main() {
     tools::log                       = tools::Logger::setLogger("pert", 2, true);
     settings::threading::num_threads = 8; // omp_get_max_threads();
     settings::configure_threads();
-    settings::precision::use_compressed_mpo_squared = MpoCompress::DPL;
+    settings::model::use_compressed_mpo_squared = MpoCompress::DPL;
     // std::vector    g_perts                          = {1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10};
     std::vector    g_perts = {1.00000000e+00, 7.94328235e-01, 6.30957344e-01, 5.01187234e-01, 3.98107171e-01, 3.16227766e-01, 2.51188643e-01,
                               1.99526231e-01, 1.58489319e-01, 1.25892541e-01, 1.00000000e-01, 7.94328235e-02, 6.30957344e-02, 5.01187234e-02,
@@ -67,27 +67,27 @@ int main() {
         // tools::log->info("file: {}\n", file.path().string());
         auto h5src = h5pp::File(file, h5pp::FileAccess::READONLY);
         try {
-            auto success = h5src.readAttribute<bool>("xDMRG/state_emid", "algorithm_has_succeeded") == 1;
+            auto success = h5src.attribute("xDMRG/state_emid", "algorithm_has_succeeded").read<bool>() == 1;
             if(not success) { continue; }
         } catch(const std::exception &err) {
             tools::log->warn("Could not read file: {}: {}", file.path().string(), err.what());
             continue;
         }
         h5src.setKeepFileOpened();
-        auto ene_old = h5src.readTableField<double>("xDMRG/state_emid/measurements", "energy", h5pp::TableSelection::LAST);
-        auto var_old = h5src.readTableField<double>("xDMRG/state_emid/measurements", "energy_variance", h5pp::TableSelection::LAST);
+        auto ene_old = h5src.table("xDMRG/state_emid/measurements").readField<double>("energy", h5pp::TableSelection::LAST);
+        auto var_old = h5src.table("xDMRG/state_emid/measurements").readField<double>("energy_variance", h5pp::TableSelection::LAST);
         // if(var_old > 1e-12) continue;
 
-        auto spinZ = h5src.readTableField<spins>("xDMRG/state_emid/measurements", "spin_global", h5pp::TableSelection::LAST).z;
+        auto spinZ = h5src.table("xDMRG/state_emid/measurements").readField<spins>("spin_global", h5pp::TableSelection::LAST).z;
 
-        auto seed            = h5src.readDataset<long>("common/seed");
-        auto model_size      = h5src.readAttribute<size_t>("xDMRG/model/hamiltonian", "model_size");
-        auto model_type      = h5src.readAttribute<ModelType>("xDMRG/model/hamiltonian", "model_type");
-        auto position        = h5src.readAttribute<long>("xDMRG/state_emid/mps", "position");
-        auto model_g         = h5src.readTableField<double>("xDMRG/model/hamiltonian", "g", h5pp::TableSelection::FIRST);
-        auto model_delta     = h5src.readTableField<double>("xDMRG/model/hamiltonian", "delta", h5pp::TableSelection::FIRST);
-        auto model_hrand     = h5src.readTableField<Eigen::VectorXd>("xDMRG/model/hamiltonian", "h_rand", 0, model_size);
-        auto model_Jrand     = h5src.readTableField<Eigen::VectorXd>("xDMRG/model/hamiltonian", "J_rand", 0, model_size - 1);
+        auto seed            = h5src.dataset("common/seed").read<long>();
+        auto model_size      = h5src.attribute("xDMRG/model/hamiltonian", "model_size").read<size_t>();
+        auto model_type      = h5src.attribute("xDMRG/model/hamiltonian", "model_type").read<ModelType>();
+        auto position        = h5src.attribute("xDMRG/state_emid/mps", "position").read<long>();
+        auto model_g         = h5src.table("xDMRG/model/hamiltonian").readField<double>("g", h5pp::TableSelection::FIRST);
+        auto model_delta     = h5src.table("xDMRG/model/hamiltonian").readField<double>("delta", h5pp::TableSelection::FIRST);
+        auto model_hrand     = h5src.table("xDMRG/model/hamiltonian").readField<Eigen::VectorXd>("h_rand", 0, model_size);
+        auto model_Jrand     = h5src.table("xDMRG/model/hamiltonian").readField<Eigen::VectorXd>("J_rand", 0, model_size - 1);
         auto model_delta_avg = std::log(model_Jrand.mean()) - std::log(model_hrand.mean());
 
         settings::model::model_size            = model_size;
@@ -144,9 +144,9 @@ int main() {
 
             #pragma omp critical
             {
-                auto linkExists = h5tgt.linkExists(tablename);
+                auto linkExists = h5tgt.link(tablename).exists();
                 if(not linkExists) {
-                    h5tgt.createTable(h5_type, tablename, "PertData", 100, 3);
+                    h5tgt.table(tablename).create(h5_type, "PertData", h5pp::TableCreateOptions{.dimsChunk = h5pp::Dims{100}, .compression = 3});
                 }
             }
 
@@ -163,9 +163,7 @@ int main() {
             pert.variance           = std::real(var_old);
             pert.variance_pert      = std::real(var_pert);
             #pragma omp critical
-            {
-                h5tgt.appendTableRecords(pert, tablename);
-            }
+            { h5tgt.table(tablename).appendRecords(pert); }
             //
 
         }

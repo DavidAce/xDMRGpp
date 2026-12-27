@@ -59,7 +59,7 @@ int main() {
     fmt::print("tval = {} -> {} -> {}\n", tval, tbin, get_decimal<float>(tbin));
     fmt::print("wval = {} -> {} -> {}\n", f128_t(wval), wbin, f128_t(get_decimal<fp128>(wbin)));
 
-    auto f = h5pp::File("h5float128.h5", h5pp::FilePermission::READWRITE, 2);
+    auto f = h5pp::File("h5float128.h5", h5pp::FileAccess::READWRITE, 2);
 
     //    auto h5_float128_t = h5pp::hid::h5t();
     hid_t h5_float128_t;
@@ -88,19 +88,11 @@ int main() {
     if(snerr < 0) throw except::runtime_error("H5Tset_norm returned {}", snerr);
     if(sierr < 0) throw except::runtime_error("H5Tset_inpad returned {}", sierr);
     if(sparr < 0) throw except::runtime_error("H5Tset_pad returned {}", sparr);
-    //    H5Tcommit(f.openFileHandle(), "H5T_IEEE_F128LE", h5_float128_t, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
-    //    f.writeDataset(val, "float128", h5_float128_t);
-    auto o     = h5pp::Options();
-    o.linkPath = "float128";
-    o.h5Type   = h5_float128_t;
-    o.dataDims = std::vector<hsize_t>{};
+    h5pp::hid::h5t type    = h5_float128_t;
+    auto           dataset = f.dataset("float128");
+    dataset.write(wval, h5pp::DatasetWriteOptions{.dims = h5pp::Dims{}, .h5Type = type});
 
-    auto dataInfo = h5pp::scan::scanDataInfo(wval, o);
-    auto dsetInfo = h5pp::scan::makeDsetInfo(f.openFileHandle(), o, f.plists);
-    h5pp::hdf5::createDataset(dsetInfo, f.plists);
-    h5pp::hdf5::writeDataset(wval, dataInfo, dsetInfo, f.plists);
-
-    auto rval = f.readDataset<fp128>("float128", std::nullopt, h5_float128_t);
+    auto rval = dataset.read<fp128>(h5pp::DatasetReadOptions{.h5Type = type});
     auto rbin = get_binary(rval);
     fmt::print("rval = {} -> {} -> {}\n", f128_t(rval), rbin, f128_t(get_decimal<fp128>(rbin)));
     if(rval != wval) throw std::runtime_error("rval != wval");

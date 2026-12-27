@@ -17,18 +17,18 @@ void bench() {
     svd_settings.loglevel = 2;
     auto filename         = fmt::format("{}/svd-save.h5", BENCH_DATA_DIR);
     if(h5pp::fs::exists(filename)) {
-        h5pp::File h5file(filename, h5pp::FilePermission::READONLY, 2);
+        h5pp::File h5file(filename, h5pp::FileAccess::READONLY, 2);
 
         for(const auto &idx : num::range(0, 50)) {
-            auto A_dims   = h5file.getDatasetDimensions(fmt::format("svd_{}/A_cplx", idx));
+            auto A_dims   = h5file.dataset(fmt::format("svd_{}/A_cplx", idx)).getInfo().dsetDims.value();
             auto rows     = A_dims.at(0);
             auto cols     = A_dims.at(1);
             auto rank_max = std::min({rows, cols});
             if(rank_max < 1000) continue;
             //            tools::log->info("A_dims: {}", A_dims);
-            auto A_file = h5file.readDataset<Eigen::MatrixXcd>(fmt::format("svd_{}/A_cplx", idx));
+            auto A_file = h5file.dataset(fmt::format("svd_{}/A_cplx", idx)).read<Eigen::MatrixXcd>();
             //            auto U_file  = h5file.readDataset<Eigen::MatrixXcd>(fmt::format("svd_{}/U_cplx", idx));
-            auto S_file = h5file.readDataset<Eigen::VectorXd>(fmt::format("svd_{}/S", idx));
+            auto S_file = h5file.dataset(fmt::format("svd_{}/S", idx)).read<Eigen::VectorXd>();
             //            auto VT_file = h5file.readDataset<Eigen::MatrixXcd>(fmt::format("svd_{}/VT_cplx", idx));
 
             svd_settings.rank_max         = rank_max;

@@ -6,8 +6,8 @@
 #include "math/float.h"
 #include <complex>
 #include <cstddef>
-#include <h5pp/details/h5ppFstr.h>
-#include <h5pp/details/h5ppVstr.h>
+#include <h5pp/h5ppFstr.h>
+#include <h5pp/h5ppVstr.h>
 #include <limits>
 #include <string_view>
 

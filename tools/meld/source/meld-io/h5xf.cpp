@@ -125,14 +125,15 @@ namespace tools::h5xf {
             }
             {
                 auto t_read = tid::tic_token("readDataset");
-                auto data   = h5_src.readDataset<std::vector<std::byte>>(srcInfo); // Read the data into a generic buffer.
+                auto data   = h5_src.dataset(srcInfo.dsetPath.value()).read<std::vector<std::byte>>();
                 t_read.toc();
                 auto t_app = tid::tic_token("appendToDataset");
                 // tools::logger::log->info("appending\nsrc: {}\ntgt: {}", dataInfo.string(), tgtInfo.string());
                 // if(tgtInfo.dsetDims->back() > 1000) {
                 //     tools::logger::log->warn("tgt too large!");
                 // }
-                h5_tgt.appendToDataset(data, dataInfo, tgtInfo, static_cast<size_t>(axis));
+                h5pp::hdf5::extendDataset(tgtInfo, dataInfo, axis);
+                h5pp::hdf5::writeDataset(data, dataInfo, tgtInfo, h5_tgt.plists);
             }
             // Restore previous settings
             tgtInfo.dsetSlab = std::nullopt;
@@ -160,26 +161,26 @@ namespace tools::h5xf {
         // tools::logger::log->trace("Copying environment to [{}]", tgtEnvBase);
         {
             auto envBuild           = H5T_EnvBuild::EnvBuild();
-            envBuild.compiler       = h5_src.readDataset<std::string>(".env/xDMRG++/build/compiler");
-            envBuild.compiler_flags = h5_src.readDataset<std::string>(".env/xDMRG++/build/compiler_flags");
-            envBuild.linker_flags   = h5_src.readDataset<std::string>(".env/xDMRG++/build/linker_flags");
-            envBuild.cpu_type       = h5_src.readDataset<std::string>(".env/xDMRG++/build/cpu_type");
-            envBuild.datetime       = h5_src.readDataset<std::string>(".env/xDMRG++/build/datetime");
-            envBuild.hostname       = h5_src.readDataset<std::string>(".env/xDMRG++/build/hostname");
-            envBuild.os_name        = h5_src.readDataset<std::string>(".env/xDMRG++/build/os_name");
-            envBuild.os_platform    = h5_src.readDataset<std::string>(".env/xDMRG++/build/os_platform");
-            envBuild.os_release     = h5_src.readDataset<std::string>(".env/xDMRG++/build/os_release");
-            envBuild.os_version     = h5_src.readDataset<std::string>(".env/xDMRG++/build/os_version");
+            envBuild.compiler       = h5_src.dataset(".env/xDMRG++/build/compiler").read<std::string>();
+            envBuild.compiler_flags = h5_src.dataset(".env/xDMRG++/build/compiler_flags").read<std::string>();
+            envBuild.linker_flags   = h5_src.dataset(".env/xDMRG++/build/linker_flags").read<std::string>();
+            envBuild.cpu_type       = h5_src.dataset(".env/xDMRG++/build/cpu_type").read<std::string>();
+            envBuild.datetime       = h5_src.dataset(".env/xDMRG++/build/datetime").read<std::string>();
+            envBuild.hostname       = h5_src.dataset(".env/xDMRG++/build/hostname").read<std::string>();
+            envBuild.os_name        = h5_src.dataset(".env/xDMRG++/build/os_name").read<std::string>();
+            envBuild.os_platform    = h5_src.dataset(".env/xDMRG++/build/os_platform").read<std::string>();
+            envBuild.os_release     = h5_src.dataset(".env/xDMRG++/build/os_release").read<std::string>();
+            envBuild.os_version     = h5_src.dataset(".env/xDMRG++/build/os_version").read<std::string>();
 
             auto envExec     = H5T_EnvExec::EnvExec();
-            envExec.cpu_type = h5_src.readDataset<std::string>(".env/xDMRG++/exec/cpu_type");
-            envExec.datetime = h5_src.readDataset<std::string>(".env/xDMRG++/exec/datetime");
-            envExec.hostname = h5_src.readDataset<std::string>(".env/xDMRG++/exec/hostname");
+            envExec.cpu_type = h5_src.dataset(".env/xDMRG++/exec/cpu_type").read<std::string>();
+            envExec.datetime = h5_src.dataset(".env/xDMRG++/exec/datetime").read<std::string>();
+            envExec.hostname = h5_src.dataset(".env/xDMRG++/exec/hostname").read<std::string>();
 
             auto envGit     = H5T_EnvGit::EnvGit();
-            envGit.branch   = h5_src.readDataset<std::string>(".env/xDMRG++/git/branch");
-            envGit.commit   = h5_src.readDataset<std::string>(".env/xDMRG++/git/commit");
-            envGit.revision = h5_src.readDataset<std::string>(".env/xDMRG++/git/revision");
+            envGit.branch   = h5_src.dataset(".env/xDMRG++/git/branch").read<std::string>();
+            envGit.commit   = h5_src.dataset(".env/xDMRG++/git/commit").read<std::string>();
+            envGit.revision = h5_src.dataset(".env/xDMRG++/git/revision").read<std::string>();
 
             auto tgtPathBuild = fmt::format("{}/build", tgtEnvBase);
             auto tgtPathExec  = fmt::format("{}/exec", tgtEnvBase);
@@ -187,22 +188,25 @@ namespace tools::h5xf {
             if(tgtTableDb.find(tgtPathBuild) == tgtTableDb.end()) {
                 auto t_create = tid::tic_scope("createTable");
                 tools::logger::log->debug("Adding target table {}", tgtPathBuild);
-                h5pp::TableInfo tableInfo = h5_tgt.getTableInfo(tgtPathBuild);
-                if(not tableInfo.tableExists.value()) tableInfo = h5_tgt.createTable(H5T_EnvBuild::get_h5_type(), tgtPathBuild, "Build", std::nullopt, true);
+                h5pp::TableInfo tableInfo = h5_tgt.table(tgtPathBuild).getInfo();
+                if(not tableInfo.tableExists.value())
+                    tableInfo = h5_tgt.table(tgtPathBuild).create(H5T_EnvBuild::get_h5_type(), "Build", h5pp::TableCreateOptions{.compression = 6}).getInfo();
                 tgtTableDb[tgtPathBuild] = tableInfo;
             }
             if(tgtTableDb.find(tgtPathExec) == tgtTableDb.end()) {
                 auto t_create = tid::tic_scope("createTable");
                 tools::logger::log->debug("Adding target table {}", tgtPathExec);
-                h5pp::TableInfo tableInfo = h5_tgt.getTableInfo(tgtPathExec);
-                if(not tableInfo.tableExists.value()) tableInfo = h5_tgt.createTable(H5T_EnvExec::get_h5_type(), tgtPathExec, "Execution", std::nullopt, true);
+                h5pp::TableInfo tableInfo = h5_tgt.table(tgtPathExec).getInfo();
+                if(not tableInfo.tableExists.value())
+                    tableInfo = h5_tgt.table(tgtPathExec).create(H5T_EnvExec::get_h5_type(), "Execution", h5pp::TableCreateOptions{.compression = 6}).getInfo();
                 tgtTableDb[tgtPathExec] = tableInfo;
             }
             if(tgtTableDb.find(tgtPathGit) == tgtTableDb.end()) {
                 auto t_create = tid::tic_scope("createTable");
                 tools::logger::log->debug("Adding target table {}", tgtPathGit);
-                h5pp::TableInfo tableInfo = h5_tgt.getTableInfo(tgtPathGit);
-                if(not tableInfo.tableExists.value()) tableInfo = h5_tgt.createTable(H5T_EnvGit::get_h5_type(), tgtPathGit, "Git", std::nullopt, true);
+                h5pp::TableInfo tableInfo = h5_tgt.table(tgtPathGit).getInfo();
+                if(not tableInfo.tableExists.value())
+                    tableInfo = h5_tgt.table(tgtPathGit).create(H5T_EnvGit::get_h5_type(), "Git", h5pp::TableCreateOptions{.compression = 6}).getInfo();
                 tgtTableDb[tgtPathGit] = tableInfo;
             }
             auto &tgtIdBuild = tgtTableDb[tgtPathBuild];
@@ -210,14 +214,14 @@ namespace tools::h5xf {
             auto &tgtIdGit   = tgtTableDb[tgtPathGit];
 
             // Determine the target index where to copy this record
-            hsize_t indexBuild = tgtIdBuild.get_index(fileId.seed); // Positive if it has been read already, numeric_limits::max if it's new
-            hsize_t indexExec  = tgtIdExec.get_index(fileId.seed);  // Positive if it has been read already, numeric_limits::max if it's new
-            hsize_t indexGit   = tgtIdGit.get_index(fileId.seed);   // Positive if it has been read already, numeric_limits::max if it's new
+            hsize_t indexBuild = tgtIdBuild.get_index(fileId.seed);
+            hsize_t indexExec  = tgtIdExec.get_index(fileId.seed);
+            hsize_t indexGit   = tgtIdGit.get_index(fileId.seed);
             auto    t_copy     = tid::tic_scope("copyTableRecords");
             tools::logger::log->trace("Transferring environment tables");
-            h5_tgt.writeTableRecords(envBuild, tgtPathBuild, indexBuild, 1);
-            h5_tgt.writeTableRecords(envExec, tgtPathExec, indexExec, 1);
-            h5_tgt.writeTableRecords(envGit, tgtPathGit, indexGit, 1);
+            h5_tgt.table(tgtPathBuild).writeRecords(envBuild, indexBuild, 1);
+            h5_tgt.table(tgtPathExec).writeRecords(envExec, indexExec, 1);
+            h5_tgt.table(tgtPathGit).writeRecords(envGit, indexGit, 1);
             // Update the database
             tgtIdBuild.insert(fileId.seed, indexBuild);
             tgtIdExec.insert(fileId.seed, indexExec);
@@ -263,12 +267,18 @@ namespace tools::h5xf {
                 if(srcKey.size == Size::VAR) {
                     auto        srcGroupPath    = h5pp::fs::path(srcInfo.dsetPath.value()).parent_path().string();
                     std::string statusTablePath = fmt::format("{}/status", srcGroupPath);
-                    long        bond_max        = h5_src.readTableField<long>(statusTablePath, "bond_max", h5pp::TableSelection::FIRST);
+                    long        bond_max        = h5_src.table(statusTablePath).readField<long>("bond_max", h5pp::TableSelection::FIRST);
                     tgtDims[0]                  = static_cast<hsize_t>(bond_max);
                 }
 
                 tools::logger::log->debug("Adding target dset {} | dims {} | chnk {}", tgtPath, tgtDims, tgtChunk);
-                tgtDsetDb[tgtPath] = h5_tgt.createDataset(tgtPath, srcInfo.h5Type.value(), H5D_CHUNKED, tgtDims, tgtChunk, tgtMaxDims);
+                tgtDsetDb[tgtPath] = h5_tgt.dataset(tgtPath)
+                                         .create(h5pp::DatasetCreateOptions{.dims      = tgtDims,
+                                                                            .dimsMax   = tgtMaxDims,
+                                                                            .dimsChunk = tgtChunk,
+                                                                            .h5Layout  = H5D_CHUNKED,
+                                                                            .h5Type    = srcInfo.h5Type.value()})
+                                         .getInfo();
             }
             auto &tgtId   = tgtDsetDb[tgtPath];
             auto &tgtInfo = tgtId.info;
@@ -299,21 +309,24 @@ namespace tools::h5xf {
             if(tgtTableDb.find(tgtPath) == tgtTableDb.end()) {
                 auto t_create = tid::tic_scope("createTable");
                 tools::logger::log->debug("Adding target table {}", tgtPath);
-                h5pp::TableInfo tableInfo = h5_tgt.getTableInfo(tgtPath);
+                h5pp::TableInfo tableInfo = h5_tgt.table(tgtPath).getInfo();
                 if(not tableInfo.tableExists.value())
-                    tableInfo = h5_tgt.createTable(srcInfo.h5Type.value(), tgtPath, srcInfo.tableTitle.value(), std::nullopt, true);
+                    tableInfo =
+                        h5_tgt.table(tgtPath).create(srcInfo.h5Type.value(), srcInfo.tableTitle.value(), h5pp::TableCreateOptions{.compression = 6}).getInfo();
                 tgtTableDb[tgtPath] = tableInfo;
             }
             auto &tgtId   = tgtTableDb[tgtPath];
             auto &tgtInfo = tgtId.info;
 
             // Determine the target index where to copy this record
-            hsize_t index = tgtId.get_index(fileId.seed); // Positive if it has been read already, numeric_limits::max if it's new
+            hsize_t index = tgtId.get_index(fileId.seed);
             tools::logger::log->trace("Transferring table {} | src idx {} -> tgt idx {}", tgtPath, srcInfo.numRecords.value(), index);
             auto t_copy    = tid::tic_scope("copyTableRecords");
             auto equalType = h5pp::type::H5Tequal_recurse(srcInfo.h5Type.value(), tgtInfo.h5Type.value());
             if(equalType) {
-                h5_tgt.copyTableRecords(srcInfo, tgtInfo, h5pp::TableSelection::LAST, index);
+                auto table = h5_tgt.table(tgtPath);
+                table.copyRecordsFrom(srcInfo, h5pp::TableSelection::LAST, index);
+                tgtInfo = table.getInfo();
             } else {
                 const auto &tgtFnames = tgtInfo.fieldNames.value();
                 const auto &tgtFsizes = tgtInfo.fieldSizes.value();
@@ -433,7 +446,7 @@ namespace tools::h5xf {
                 if(tgtTableDb.find(tgtPath) == tgtTableDb.end()) {
                     t_createTable.tic();
                     tools::logger::log->debug("Adding target {} {}", srcKey.classtag, tgtPath);
-                    h5pp::TableInfo tableInfo = h5_tgt.getTableInfo(tgtPath);
+                    h5pp::TableInfo tableInfo = h5_tgt.table(tgtPath).getInfo();
                     // Disabling compression is supposed to give a nice speedup. Read here:
                     // https://support.hdfgroup.org/HDF5/doc1.8/Advanced/DirectChunkWrite/UsingDirectChunkWrite.pdf
                     if(not tableInfo.tableExists.value()) {
@@ -441,7 +454,10 @@ namespace tools::h5xf {
                         auto targetBytes = 500 * 1024; // 500 kB
                         auto chunkSize   = static_cast<hsize_t>(std::ceil(targetBytes / static_cast<double>(recordBytes)));
                         //                        tools::logger::log->info("Chunk size: {} | {}", chunkSize, tgtPath);
-                        tableInfo = h5_tgt.createTable(srcInfo.h5Type.value(), tgtPath, srcInfo.tableTitle.value(), chunkSize, 6);
+                        tableInfo = h5_tgt.table(tgtPath)
+                                        .create(srcInfo.h5Type.value(), srcInfo.tableTitle.value(),
+                                                h5pp::TableCreateOptions{.dimsChunk = h5pp::Dims{chunkSize}, .compression = 6})
+                                        .getInfo();
                     }
                     tgtTableDb[tgtPath] = tableInfo;
                     tgtTableDb.at(tgtPath).buff.allocateBuffers(srcInfo.numRecords.value());

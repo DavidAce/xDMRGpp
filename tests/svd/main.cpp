@@ -26,7 +26,7 @@ TEST_CASE("Singular value decomposition in Eigen and Lapacke", "[svd]") {
     //        for(auto &item : reciter(std::string(TEST_MATRIX_DIR))) {
     //            if(item.path().filename().string().find("svdmatrix") == std::string::npos) continue;
     //            if(item.path().extension() != ".h5") continue;
-    //            h5pp::File file(item.path().string(), h5pp::FilePermission::READONLY, h5pp_logLevel);
+    //            h5pp::File file(item.path().string(), h5pp::FileAccess::READONLY, h5pp_logLevel);
     //            auto       matrix    = file.readDataset<Eigen::MatrixXcd>("svdmatrix");
     //            std::tie(U1, S1, V1) = svd.decompose(matrix);
     //        }
@@ -46,7 +46,7 @@ TEST_CASE("Singular value decomposition in Eigen and Lapacke", "[svd]") {
     //            if(item.path().filename().string().find("svdmatrix") == std::string::npos) continue;
     //            if(item.path().extension() != ".h5") continue;
     //            size_t     logLevel = 2;
-    //            h5pp::File file(item.path().string(), h5pp::FilePermission::READONLY, logLevel);
+    //            h5pp::File file(item.path().string(), h5pp::FileAccess::READONLY, logLevel);
     //            auto       matrix    = file.readDataset<Eigen::MatrixXcd>("svdmatrix");
     //            svd_settings.svd_lib = svd::lib::eigen;
     //            std::tie(U1, S1, V1) = svd.decompose(matrix);
@@ -71,8 +71,8 @@ TEST_CASE("Singular value decomposition in Eigen and Lapacke", "[svd]") {
         for(auto &item : reciter(std::string(TEST_MATRIX_DIR))) {
             if(item.path().filename().string().find("svdmatrix") == std::string::npos) continue;
             if(item.path().extension() != ".h5") continue;
-            h5pp::File file(item.path().string(), h5pp::FilePermission::READONLY, h5pp_logLevel);
-            auto       matrix    = file.readDataset<Eigen::MatrixXcd>("svdmatrix");
+            h5pp::File file(item.path().string(), h5pp::FileAccess::READONLY, h5pp_logLevel);
+            auto       matrix    = file.dataset("svdmatrix").read<Eigen::MatrixXcd>();
             std::tie(U1, S1, V1) = svd.decompose(matrix);
         }
     }

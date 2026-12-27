@@ -4,7 +4,7 @@ template<typename Scalar> class StateFinite;
 template<typename Scalar> class ModelFinite;
 template<typename Scalar> class EdgesFinite;
 class AlgorithmStatus;
-namespace h5pp {
+namespace h5pp::inline v2 {
     class File;
 }
 

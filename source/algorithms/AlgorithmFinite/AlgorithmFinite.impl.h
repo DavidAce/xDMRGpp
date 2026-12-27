@@ -114,8 +114,8 @@ void AlgorithmFinite<Scalar>::run()
     auto t_algo = tid::tic_scope(status.algo_type_sv());
     tid::set_level(settings::timer::level);
     // We may want to resume this simulation.
-    auto finished_exists = h5file->linkExists("common/finished_all");
-    auto algo_exists     = h5file->linkExists(status.algo_type_sv());
+    auto finished_exists = h5file->link("common/finished_all").exists();
+    auto algo_exists     = h5file->link(status.algo_type_sv()).exists();
     auto policy_is_resume =
         settings::storage::file_collision_policy == FileCollisionPolicy::RESUME or settings::storage::file_collision_policy == FileCollisionPolicy::REVIVE;
     tools::log->debug("common/finished_all exists: {} | should resume: {}", finished_exists, policy_is_resume);

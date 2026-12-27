@@ -6,7 +6,7 @@
 #include <fmt/format.h>
 #include <fstream>
 #include <functional>
-#include <h5pp/details/h5ppFilesystem.h>
+#include <h5pp/h5ppFilesystem.h>
 #include <string>
 
 namespace tools::hash {

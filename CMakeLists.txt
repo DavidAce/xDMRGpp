@@ -1,4 +1,9 @@
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.26)
+
+if(CMAKE_LINKER_TYPE STREQUAL "MOLD")
+    find_program(XDMRG_MOLD_LINKER NAMES ld.mold REQUIRED)
+endif()
+
 project(xDMRG++
         VERSION 4.0.0
         DESCRIPTION "MPS algorithms for 1D quantum systems"

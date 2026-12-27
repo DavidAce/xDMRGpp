@@ -50,15 +50,15 @@ int main(int argc, char *argv[]) {
         gates.resize(gate_indices.size());
         for(const auto &gate_index : gate_indices) {
             auto  gate_prefix = fmt::format("{}/{}", state_prefix, gate_index);
-            auto  idx         = h5svd.readAttribute<size_t>(gate_prefix, "idx");
+            auto  idx         = h5svd.attribute(gate_prefix, "idx").read<size_t>();
             auto &gate        = gates[idx];
-            gate.op           = h5svd.readDataset<op_t>(gate_prefix + "/op");
-            auto swaps        = h5svd.readDataset<std::vector<qm::Swap>>(gate_prefix + "/swaps");
-            auto rwaps        = h5svd.readDataset<std::vector<qm::Rwap>>(gate_prefix + "/rwaps");
+            gate.op           = h5svd.dataset(gate_prefix + "/op").read<op_t>();
+            auto swaps        = h5svd.dataset(gate_prefix + "/swaps").read<std::vector<qm::Swap>>();
+            auto rwaps        = h5svd.dataset(gate_prefix + "/rwaps").read<std::vector<qm::Rwap>>();
             gate.swaps        = std::deque<qm::Swap>(swaps.begin(), swaps.end());
             gate.rwaps        = std::deque<qm::Rwap>(rwaps.begin(), rwaps.end());
-            gate.pos          = h5svd.readAttribute<std::vector<size_t>>(gate_prefix, "pos");
-            gate.dim          = h5svd.readAttribute<std::vector<long>>(gate_prefix, "dim");
+            gate.pos          = h5svd.attribute(gate_prefix, "pos").read<std::vector<size_t>>();
+            gate.dim          = h5svd.attribute(gate_prefix, "dim").read<std::vector<long>>();
         }
         auto svdset      = svd::config();
         svdset.benchmark = true;

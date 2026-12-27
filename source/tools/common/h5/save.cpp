@@ -52,7 +52,7 @@ namespace tools::common::h5 {
         if(save_log.empty()) {
             try {
                 AlgorithmStatus status;
-                if(h5file.linkExists("common/status")) status = h5file.readAttribute<AlgorithmStatus>("common/status", state_prefix);
+                if(h5file.link("common/status").exists()) status = h5file.attribute("common/status", state_prefix).read<AlgorithmStatus>();
                 save_log.insert(std::make_pair(state_prefix, status));
             } catch(const std::exception &ex) { tools::log->warn("Could not bootstrap save_log for {}: {}", state_prefix, ex.what()); }
         }
@@ -79,12 +79,12 @@ namespace tools::common::h5 {
         //      }
         // }
 
-        if(!attrs.link_exists) { h5file.createTable(h5pp_table_algorithm_status::get_h5t(), table_path, "Algorithm Status"); }
+        if(!attrs.link_exists) { h5file.table(table_path).create(h5pp_table_algorithm_status::get_h5t(), "Algorithm Status"); }
         auto offset = tools::common::h5::save::get_table_offset(h5file, table_path, sinfo, attrs);
         tools::log->trace("Writing to table: {} | event {} | offset {} | policy {}", table_path, enum2sv(sinfo.storage_event), offset,
                           flag2str(settings::storage::table::status::policy));
-        h5file.writeTableRecords(status, table_path, offset);
-        h5file.writeAttribute(table_path, sinfo.get_state_prefix(), "status_is_saved");
+        h5file.table(table_path).writeRecords(status, offset);
+        h5file.attribute(sinfo.get_state_prefix(), "status_is_saved").write(table_path);
         save::set_save_attrs(h5file, table_path, sinfo);
     }
 
@@ -98,7 +98,7 @@ namespace tools::common::h5 {
 
         // Check if the current entry has already been appended
         auto attrs = tools::common::h5::save::get_save_attrs(h5file, table_path);
-        if(not attrs.link_exists) h5file.createTable(h5pp_table_memory_usage::get_h5t(), table_path, "Memory usage");
+        if(not attrs.link_exists) h5file.table(table_path).create(h5pp_table_memory_usage::get_h5t(), "Memory usage");
         if(attrs == sinfo) return;
         auto offset = tools::common::h5::save::get_table_offset(h5file, table_path, sinfo, attrs);
 
@@ -114,7 +114,7 @@ namespace tools::common::h5 {
         memory_entry.vm       = debug::mem_vm_in_mb();
         tools::log->trace("Writing to table: {} | event {} | offset {} | policy {}", table_path, enum2sv(sinfo.storage_event), offset,
                           flag2str(settings::storage::table::memory::policy));
-        h5file.writeTableRecords(memory_entry, table_path, offset);
+        h5file.table(table_path).writeRecords(memory_entry, offset);
         save::set_save_attrs(h5file, table_path, sinfo);
     }
 
@@ -125,7 +125,7 @@ namespace tools::common::h5 {
         // Define the table
         auto table_path = fmt::format("{}/timers", sinfo.get_state_prefix());
         auto attrs      = tools::common::h5::save::get_save_attrs(h5file, table_path);
-        if(not attrs.link_exists) h5file.createTable(h5pp_ur::get_h5t(), table_path, fmt::format("{} Timings", sinfo.algo_name));
+        if(not attrs.link_exists) h5file.table(table_path).create(h5pp_ur::get_h5t(), fmt::format("{} Timings", sinfo.algo_name));
         if(attrs == sinfo) return;
 
         // Make a table entry
@@ -140,22 +140,19 @@ namespace tools::common::h5 {
         }
         tools::log->trace("Writing to table: {} | event {} | policy {}", table_path, enum2sv(sinfo.storage_event),
                           flag2str(settings::storage::table::timers::policy));
-        h5file.writeTableRecords(table_items, table_path, 0);
+        h5file.table(table_path).writeRecords(table_items, 0);
         save::set_save_attrs(h5file, table_path, sinfo);
     }
     std::optional<std::string> find::find_duplicate_save(const h5pp::File &h5file, std::string_view state_prefix, const AlgorithmStatus &status) {
-        if(not h5file.linkExists("common/status")) return std::nullopt;
-        if(not h5file.linkExists("common/state_root")) return std::nullopt;
-        h5pp::Options opt_status;
-        opt_status.h5Type   = h5pp_table_algorithm_status::get_h5t();
-        opt_status.linkPath = "common/status";
+        if(not h5file.link("common/status").exists()) return std::nullopt;
+        if(not h5file.link("common/state_root").exists()) return std::nullopt;
         AlgorithmStatus h5_status;
-        for(const auto &h5_state_prefix : h5file.getAttributeNames("common/status")) {
+        for(const auto &h5_state_prefix : h5file.link("common/status").getAttributeNames()) {
             if(state_prefix == h5_state_prefix) continue; // Skip self
-            auto h5_state_root_exists = h5pp::hdf5::checkIfAttrExists(h5file.openFileHandle(), "common/state_root", h5_state_prefix);
+            auto h5_state_root_exists = h5file.attribute("common/state_root", h5_state_prefix).exists();
             if(not h5_state_root_exists) return std::nullopt;
 
-            auto h5_state_root = h5file.readAttribute<std::string>("common/state_root", h5_state_prefix);
+            auto h5_state_root = h5file.attribute("common/state_root", h5_state_prefix).read<std::string>();
             if(state_prefix.find(h5_state_root) != std::string_view::npos) {
                 // We have a match! A state on file with the same root as the given state prefix
                 // A state_prefix is something like xDMRG/state_0/checkpoint/iter_last
@@ -163,8 +160,8 @@ namespace tools::common::h5 {
                 // If roots match they are trying to describe the same state.
 
                 // Now read the status of the found state prefix
-                opt_status.attrName = h5_state_prefix;
-                h5file.readAttribute(h5_status, opt_status);
+                h5file.attribute("common/status", h5_state_prefix)
+                    .readInto(h5_status, h5pp::AttributeReadOptions{.h5Type = h5pp_table_algorithm_status::get_h5t()});
 
                 if(status.algo_type != h5_status.algo_type) continue;
                 if(status.iter != h5_status.iter) continue;
@@ -180,14 +177,14 @@ namespace tools::common::h5 {
 
     StorageAttrs save::get_save_attrs(const h5pp::File &h5file, std::string_view link_path) {
         StorageAttrs attrs;
-        attrs.link_exists = h5file.linkExists(link_path);
+        attrs.link_exists = h5file.link(link_path).exists();
         if(attrs.link_exists) {
-            auto iter = h5file.readAttribute<std::optional<uint64_t>>(link_path, "iter");
-            auto step = h5file.readAttribute<std::optional<uint64_t>>(link_path, "step");
-            auto blim = h5file.readAttribute<std::optional<int64_t>>(link_path, "bond_lim");
-            auto bmax = h5file.readAttribute<std::optional<int64_t>>(link_path, "bond_max");
-            auto trnc = h5file.readAttribute<std::optional<double>>(link_path, "trnc_lim");
-            auto evnt = h5file.readAttribute<std::optional<StorageEvent>>(link_path, "storage_event");
+            auto iter = h5file.attribute(link_path, "iter").read<std::optional<uint64_t>>();
+            auto step = h5file.attribute(link_path, "step").read<std::optional<uint64_t>>();
+            auto blim = h5file.attribute(link_path, "bond_lim").read<std::optional<int64_t>>();
+            auto bmax = h5file.attribute(link_path, "bond_max").read<std::optional<int64_t>>();
+            auto trnc = h5file.attribute(link_path, "trnc_lim").read<std::optional<double>>();
+            auto evnt = h5file.attribute(link_path, "storage_event").read<std::optional<StorageEvent>>();
             if(iter) attrs.iter = iter.value();
             if(step) attrs.step = step.value();
             if(blim) attrs.bond_lim = blim.value();
@@ -198,37 +195,37 @@ namespace tools::common::h5 {
         return attrs;
     }
     void save::set_save_attrs(h5pp::File &h5file, std::string_view link_path, const StorageAttrs &info) {
-        bool link_exists = info.link_exists or h5file.linkExists(link_path);
+        bool link_exists = info.link_exists or h5file.link(link_path).exists();
         if(link_exists) {
-            h5file.writeAttribute(info.iter, link_path, "iter");
-            h5file.writeAttribute(info.step, link_path, "step");
-            h5file.writeAttribute(info.bond_lim, link_path, "bond_lim");
-            h5file.writeAttribute(info.bond_max, link_path, "bond_max");
-            h5file.writeAttribute(info.trnc_lim, link_path, "trnc_lim");
-            h5file.writeAttribute(info.storage_event, link_path, "storage_event", std::nullopt, h5_enum_storage_event::get_h5t());
+            h5file.attribute(link_path, "iter").write(info.iter);
+            h5file.attribute(link_path, "step").write(info.step);
+            h5file.attribute(link_path, "bond_lim").write(info.bond_lim);
+            h5file.attribute(link_path, "bond_max").write(info.bond_max);
+            h5file.attribute(link_path, "trnc_lim").write(info.trnc_lim);
+            h5file.attribute(link_path, "storage_event").write(info.storage_event, h5pp::AttributeWriteOptions{.h5Type = h5_enum_storage_event::get_h5t()});
         }
     }
     void save::set_save_attrs(h5pp::File &h5file, std::string_view link_path, const StorageInfo &sinfo) {
-        bool link_exists = h5file.linkExists(link_path);
+        bool link_exists = h5file.link(link_path).exists();
         if(link_exists) {
-            h5file.writeAttribute(sinfo.iter, link_path, "iter");
-            h5file.writeAttribute(sinfo.step, link_path, "step");
-            h5file.writeAttribute(sinfo.bond_lim, link_path, "bond_lim");
-            h5file.writeAttribute(sinfo.bond_max, link_path, "bond_max");
-            h5file.writeAttribute(sinfo.trnc_lim, link_path, "trnc_lim");
-            h5file.writeAttribute(sinfo.storage_event, link_path, "storage_event", std::nullopt, h5_enum_storage_event::get_h5t());
+            h5file.attribute(link_path, "iter").write(sinfo.iter);
+            h5file.attribute(link_path, "step").write(sinfo.step);
+            h5file.attribute(link_path, "bond_lim").write(sinfo.bond_lim);
+            h5file.attribute(link_path, "bond_max").write(sinfo.bond_max);
+            h5file.attribute(link_path, "trnc_lim").write(sinfo.trnc_lim);
+            h5file.attribute(link_path, "storage_event").write(sinfo.storage_event, h5pp::AttributeWriteOptions{.h5Type = h5_enum_storage_event::get_h5t()});
         }
     }
     void save::initial_state_attrs(h5pp::File &h5file, const StorageInfo &sinfo) {
         if(sinfo.storage_event != StorageEvent::INIT) return;
         auto state_prefix = sinfo.get_state_prefix();
-        h5file.createGroup(state_prefix);
+        h5file.group(state_prefix).create();
         // Save the initial state pattern (rather than the MPS itself) and the initial state type
-        h5file.writeAttribute(enum2sv(settings::state::init::initial_state), state_prefix, "initial_state");
-        h5file.writeAttribute(enum2sv(settings::state::init::initial_type), state_prefix, "initial_type");
-        h5file.writeAttribute(settings::state::init::initial_axis, state_prefix, "initial_axis");
-        h5file.writeAttribute(settings::state::sector::target_axis, state_prefix, "target_axis");
-        if(!settings::state::init::initial_pattern.empty()) { h5file.writeAttribute(settings::state::init::initial_pattern, state_prefix, "initial_pattern"); }
+        h5file.attribute(state_prefix, "initial_state").write(enum2sv(settings::state::init::initial_state));
+        h5file.attribute(state_prefix, "initial_type").write(enum2sv(settings::state::init::initial_type));
+        h5file.attribute(state_prefix, "initial_axis").write(settings::state::init::initial_axis);
+        h5file.attribute(state_prefix, "target_axis").write(settings::state::sector::target_axis);
+        if(!settings::state::init::initial_pattern.empty()) { h5file.attribute(state_prefix, "initial_pattern").write(settings::state::init::initial_pattern); }
     }
 
     void save::resume_attrs(h5pp::File &h5file, const StorageInfo &sinfo) {
@@ -237,38 +234,37 @@ namespace tools::common::h5 {
         if(has_any_flags(sinfo.storage_event, INIT, MODEL, EMIN, PROJECTION, BOND_UPDATE, TRNC_UPDATE, ITERATION, FINISHED)) {
             auto state_prefix = sinfo.get_state_prefix();
             // Determine whether enough is stored about this state for the algorithm to resume
-            auto mps_is_saved   = h5file.readAttribute<std::optional<std::string>>(state_prefix, "mps_is_saved");
-            auto model_is_saved = h5file.readAttribute<std::optional<std::string>>(state_prefix, "model_is_saved");
+            auto mps_is_saved   = h5file.attribute(state_prefix, "mps_is_saved").read<std::optional<std::string>>();
+            auto model_is_saved = h5file.attribute(state_prefix, "model_is_saved").read<std::optional<std::string>>();
             if(not mps_is_saved.has_value()) {
                 auto mps_info = resume::find_fully_stored_mps(h5file, state_prefix);
                 if(not mps_info.empty()) {
                     mps_is_saved = mps_info.back().pfx;
-                    h5file.writeAttribute(mps_is_saved.value(), state_prefix, "mps_is_saved");
+                    h5file.attribute(state_prefix, "mps_is_saved").write(mps_is_saved.value());
                 }
             }
-            if(not model_is_saved.has_value() and h5file.linkExists(fmt::format("{}/model/hamiltonian", enum2sv(sinfo.algo_type)))) {
+            if(not model_is_saved.has_value() and h5file.link(fmt::format("{}/model/hamiltonian", enum2sv(sinfo.algo_type))).exists()) {
                 model_is_saved = fmt::format("{}/model/hamiltonian", enum2sv(sinfo.algo_type));
-                h5file.writeAttribute(model_is_saved.value(), state_prefix, "model_is_saved");
+                h5file.attribute(state_prefix, "model_is_saved").write(model_is_saved.value());
             }
-            h5file.writeAttribute(mps_is_saved.has_value() and model_is_saved.has_value(), state_prefix, "algorithm_can_resume");
-            h5file.writeAttribute(sinfo.algorithm_has_finished, state_prefix, "algorithm_has_finished");
-            h5file.writeAttribute(sinfo.algorithm_has_succeeded, state_prefix, "algorithm_has_succeeded");
-            h5file.writeAttribute(enum2sv(sinfo.algo_stop), state_prefix, "algorithm_stop");
+            h5file.attribute(state_prefix, "algorithm_can_resume").write(mps_is_saved.has_value() and model_is_saved.has_value());
+            h5file.attribute(state_prefix, "algorithm_has_finished").write(sinfo.algorithm_has_finished);
+            h5file.attribute(state_prefix, "algorithm_has_succeeded").write(sinfo.algorithm_has_succeeded);
+            h5file.attribute(state_prefix, "algorithm_stop").write(enum2sv(sinfo.algo_stop));
         }
     }
 
     hsize_t save::get_table_offset(const h5pp::File &h5file, std::string_view table_path, const StorageInfo &sinfo, const StorageAttrs &attrs) {
         // Get the table index where we should append the current entry
-        auto dset   = h5pp::hdf5::openLink<h5pp::hid::h5d>(h5file.openFileHandle(), table_path, std::nullopt, h5file.plists.dsetAccess);
-        auto dims   = h5pp::hdf5::getDimensions(dset);
+        auto dims   = h5file.dataset(table_path).getInfo().dsetDims.value();
         auto offset = dims.back();
 
         // Some types of events are not indexed by iteration number
         if(sinfo.storage_event == StorageEvent::RBDS_STEP) {
             auto status_path = fmt::format("{}/{}", sinfo.get_state_prefix(), "status");
-            if(h5file.linkExists(status_path)) {
-                auto events = h5file.readTableField<std::vector<StorageEvent>>(status_path, {"event"}, h5pp::TableSelection::ALL);
-                auto bonds  = h5file.readTableField<std::vector<long>>(status_path, {"bond_lim"}, h5pp::TableSelection::ALL);
+            if(h5file.link(status_path).exists()) {
+                auto events = h5file.table(status_path).readField<std::vector<StorageEvent>>("event", h5pp::TableSelection::ALL);
+                auto bonds  = h5file.table(status_path).readField<std::vector<long>>("bond_lim", h5pp::TableSelection::ALL);
                 for(size_t idx = 0; idx < std::min(events.size(), bonds.size()); ++idx) {
                     auto event    = events[idx];
                     auto bond_lim = bonds[idx];
@@ -279,9 +275,9 @@ namespace tools::common::h5 {
         }
         if(sinfo.storage_event == StorageEvent::RTES_STEP) {
             auto status_path = fmt::format("{}/{}", sinfo.get_state_prefix(), "status");
-            if(h5file.linkExists(status_path)) {
-                auto events = h5file.readTableField<std::vector<StorageEvent>>(status_path, {"event"}, h5pp::TableSelection::ALL);
-                auto truncs = h5file.readTableField<std::vector<double>>(status_path, {"trnc_lim"}, h5pp::TableSelection::ALL);
+            if(h5file.link(status_path).exists()) {
+                auto events = h5file.table(status_path).readField<std::vector<StorageEvent>>("event", h5pp::TableSelection::ALL);
+                auto truncs = h5file.table(status_path).readField<std::vector<double>>("trnc_lim", h5pp::TableSelection::ALL);
                 for(size_t idx = 0; idx < std::min(events.size(), truncs.size()); ++idx) {
                     auto event    = events[idx];
                     auto trnc_lim = truncs[idx];
@@ -290,13 +286,13 @@ namespace tools::common::h5 {
             }
             return offset;
         }
-        auto istable = h5file.readAttribute<std::optional<std::string>>(table_path, "CLASS") == "TABLE";
+        auto istable = h5file.attribute(table_path, "CLASS").read<std::optional<std::string>>() == "TABLE";
         if(!istable) return offset;
         bool replace = has_flag(sinfo.get_table_storage_policy(table_path), StoragePolicy::REPLACE);
         if(replace) {
             // Try to find the last occurrence of this event type, to replace it
-            if(h5file.fieldExists(table_path, "event")) {
-                auto events = h5file.readTableField<std::vector<StorageEvent>>(table_path, "event", h5pp::TableSelection::ALL);
+            if(h5file.table(table_path).fieldExists("event")) {
+                auto events = h5file.table(table_path).readField<std::vector<StorageEvent>>("event", h5pp::TableSelection::ALL);
                 offset      = events.size(); // This should point one past the latest table entry, so that we append
                 for(const auto &[off, evn] : iter::enumerate_reverse(events)) {
                     if(evn == sinfo.storage_event) {
@@ -313,9 +309,9 @@ namespace tools::common::h5 {
                 return dims.front();
             } else {
                 // The current iter may already have been written, so we should compare with existing
-                if(h5file.fieldExists(table_path, "event") and h5file.fieldExists(table_path, "iter")) {
-                    auto events = h5file.readTableField<std::vector<StorageEvent>>(table_path, "event", h5pp::TableSelection::ALL);
-                    auto iters  = h5file.readTableField<std::vector<uint64_t>>(table_path, "iter", h5pp::TableSelection::ALL);
+                if(h5file.table(table_path).fieldExists("event") and h5file.table(table_path).fieldExists("iter")) {
+                    auto events = h5file.table(table_path).readField<std::vector<StorageEvent>>("event", h5pp::TableSelection::ALL);
+                    auto iters  = h5file.table(table_path).readField<std::vector<uint64_t>>("iter", h5pp::TableSelection::ALL);
                     offset      = events.size(); // This should point one past the latest table entry, so that we append
                     for(const auto &[off, evn] : iter::enumerate_reverse(events)) {
                         auto iter = iters.at(off);

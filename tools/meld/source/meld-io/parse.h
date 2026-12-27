@@ -1,5 +1,5 @@
 #pragma once
-#include <h5pp/details/h5ppFormat.h>
+#include <h5pp/h5ppFormat.h>
 #include <stdexcept>
 #include <string>
 

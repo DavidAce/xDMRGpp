@@ -22,20 +22,20 @@ TEST_CASE("Singular value decomposition in Eigen and Lapacke", "[svd]") {
         svd_settings.loglevel         = 2;
         auto filename                 = fmt::format("{}/svd-benchmark.h5", BENCH_DATA_DIR);
         if(h5pp::fs::exists(filename)) {
-            h5pp::File h5file(filename, h5pp::FilePermission::READONLY, 2);
+            h5pp::File h5file(filename, h5pp::FileAccess::READONLY, 2);
             double     t_split_sum = 0;
             for(const auto &multisite_tensor_name : h5file.findDatasets("multisite_tensor_cplx")) {
-                auto dims = h5file.getDatasetDimensions(multisite_tensor_name);
+                auto dims = h5file.dataset(multisite_tensor_name).getInfo().dsetDims.value();
                 auto size = dims[0] * dims[1] * dims[2];
                 if(size < 131072) continue;
 
-                auto multisite_tensor = h5file.readDataset<Eigen::Tensor<std::complex<double>, 3>>(multisite_tensor_name);
+                auto multisite_tensor = h5file.dataset(multisite_tensor_name).read<Eigen::Tensor<std::complex<double>, 3>>();
 
-                auto spin_dims        = h5file.readAttribute<std::vector<long>>("spin_dims", multisite_tensor_name);
-                auto positions        = h5file.readAttribute<std::vector<size_t>>("positions", multisite_tensor_name);
-                auto center_position  = h5file.readAttribute<long>("center_position", multisite_tensor_name);
-                auto chi_limit        = h5file.readAttribute<long>("chi_limit", multisite_tensor_name);
-                auto t_split          = h5file.readAttribute<double>("t_split", multisite_tensor_name);
+                auto spin_dims         = h5file.attribute("spin_dims", multisite_tensor_name).read<std::vector<long>>();
+                auto positions         = h5file.attribute("positions", multisite_tensor_name).read<std::vector<size_t>>();
+                auto center_position   = h5file.attribute("center_position", multisite_tensor_name).read<long>();
+                auto chi_limit         = h5file.attribute("chi_limit", multisite_tensor_name).read<long>();
+                auto t_split           = h5file.attribute("t_split", multisite_tensor_name).read<double>();
                 svd_settings.rank_max = chi_limit;
                 t_split_sum += t_split;
                 {

@@ -26,7 +26,7 @@
 
 //
 #include "math/eig.h"
-#include <h5pp/details/h5ppEigen.h>
+#include <h5pp/h5ppEigen.h>
 #include <tensors/edges/EdgesFinite.h>
 
 template<typename Scalar>

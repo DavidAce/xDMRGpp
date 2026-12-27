@@ -1,5 +1,6 @@
 
 unset(PKG_IS_RUNNING CACHE) # Remove from cache when this file is included
+unset(PKG_INSTALL_SUCCESS CACHE) # Recheck the dependency manifests on each configure.
 
 function(pkg_install_dependencies  package_name)
     if(NOT PKG_INSTALL_SUCCESS AND NOT PKG_IS_RUNNING)
@@ -27,7 +28,11 @@ function(pkg_install_dependencies  package_name)
         pkg_install(cli11)
 
         # h5pp for writing to file binary in format
-        pkg_install(h5pp)
+        set(h5pp_tag v2.0.0-rc.2)
+        pkg_install(h5pp VERSION ${h5pp_tag} CMAKE_ARGS
+                    -DXDMRG_H5PP_TAG:STRING=${h5pp_tag}
+                    -DH5PP_USE_QUADMATH:BOOL=${DMRG_USE_QUADMATH}
+                    -DH5PP_USE_FLOAT128:BOOL=${DMRG_USE_FLOAT128})
 
         # Backward for printing pretty stack traces
         pkg_install(Backward)
@@ -36,7 +41,7 @@ function(pkg_install_dependencies  package_name)
         pkg_install(tomlplusplus)
 
         # For parsing toml config files (work in progress)
-        pkg_install(toml11)
+        pkg_install(toml11 VERSION 4.4.0)
 
         # ceres-solver (for L-BFGS routine)
 #        pkg_install(gflags)

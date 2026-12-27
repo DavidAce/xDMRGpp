@@ -40,15 +40,15 @@ std::vector<tools::common::h5::MpsInfo> tools::common::h5::resume::find_fully_st
     std::vector<MpsInfo> mps_info;
 
     auto mps_root = fmt::format("{}/mps", state_prefix);
-    if(not h5file.linkExists(mps_root)) {
+    if(not h5file.link(mps_root).exists()) {
         tools::log->trace("No mps root found under state prefix [{}]", state_prefix);
         return mps_info;
     }
 
     auto add_mps_if_complete = [&](const std::string &path) {
-        auto iter  = h5file.readAttribute<std::optional<size_t>>(path, "iter");
-        auto step  = h5file.readAttribute<std::optional<size_t>>(path, "step");
-        auto event = h5file.readAttribute<std::optional<StorageEvent>>(path, "storage_event");
+        auto iter  = h5file.attribute(path, "iter").read<std::optional<size_t>>();
+        auto step  = h5file.attribute(path, "step").read<std::optional<size_t>>();
+        auto event = h5file.attribute(path, "storage_event").read<std::optional<StorageEvent>>();
         if(not iter) {
             tools::log->trace("Skipping incomplete mps group [{}]: missing iter", path);
             return;
@@ -78,15 +78,16 @@ std::vector<tools::common::h5::MpsInfo> tools::common::h5::resume::find_fully_st
 }
 
 std::optional<AlgorithmStop> tools::common::h5::resume::find_algorithm_stop_reason(const h5pp::File &h5file, std::string_view state_prefix) {
-    auto algorithm_stop_opt = h5file.readAttribute<std::optional<std::string>>(state_prefix, "algorithm_stop");
+    auto algorithm_stop_opt = h5file.attribute(state_prefix, "algorithm_stop").read<std::optional<std::string>>();
     if(algorithm_stop_opt.has_value()) return sv2enum<AlgorithmStop>(algorithm_stop_opt.value());
 
     // We try to read off the status field manually
     auto status_prefix = fmt::format("{}/status", state_prefix);
-    if(h5file.linkExists(status_prefix)) {
+    if(h5file.link(status_prefix).exists()) {
         // Try to find the last "FINISHED" event
-        auto events_and_stops =
-            h5file.readTableField<std::vector<std::pair<StorageEvent, AlgorithmStop>>>(status_prefix, {"event", "algo_stop"}, h5pp::TableSelection::ALL);
+        auto events_and_stops = h5file.table(status_prefix)
+                                    .readField<std::vector<std::pair<StorageEvent, AlgorithmStop>>>(
+                                        std::initializer_list<std::string_view>{"event", "algo_stop"}, h5pp::TableSelection::ALL);
         for(const auto &event_and_stop : iter::reverse(events_and_stops)) {
             tools::log->debug("-- checking status: {} - {}", enum2sv(event_and_stop.first), enum2sv(event_and_stop.second));
             if(event_and_stop.first == StorageEvent::FINISHED) { return event_and_stop.second; }
@@ -98,12 +99,12 @@ std::optional<AlgorithmStop> tools::common::h5::resume::find_algorithm_stop_reas
 }
 
 bool tools::common::h5::resume::check_algorithm_can_resume(const h5pp::File &h5file, std::string_view state_prefix) {
-    auto algorithm_can_resume = h5file.readAttribute<std::optional<bool>>(state_prefix, "algorithm_can_resume");
+    auto algorithm_can_resume = h5file.attribute(state_prefix, "algorithm_can_resume").read<std::optional<bool>>();
     auto mps_is_saved         = not find_fully_stored_mps(h5file, state_prefix).empty();
     if(not algorithm_can_resume.has_value()) {
         // This may be an old file. We can detect the required mps and model manually and hope for the best
         auto algo_prefix     = state_prefix.substr(0, state_prefix.find_first_of('/'));
-        auto model_is_saved  = h5file.linkExists(fmt::format("{}/model/hamiltonian", algo_prefix));
+        auto model_is_saved  = h5file.link(fmt::format("{}/model/hamiltonian", algo_prefix)).exists();
         algorithm_can_resume = mps_is_saved and model_is_saved;
     }
     return algorithm_can_resume.value() and mps_is_saved;

@@ -4,8 +4,8 @@
 #include "meta.h"
 #include "qm/lbit.h"
 #include "tid/tid.h"
-#include <h5pp/details/h5ppHdf5.h>
-#include <h5pp/details/h5ppInfo.h>
+#include <h5pp/h5ppHdf5.h>
+#include <h5pp/h5ppInfo.h>
 
 BufferedTableInfo::BufferedTableInfo() = default;
 BufferedTableInfo::BufferedTableInfo(h5pp::TableInfo *info_) : info(info_) {}

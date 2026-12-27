@@ -5,17 +5,9 @@
 The project currently requires:
 
 - A C++23 compiler. The code is tested with GCC 14 and newer, and with Clang 19.
-- [CMake](https://cmake.org/) 3.24 or newer. Recent CMake is needed in order to use the shipped presets directly.
+- [CMake](https://cmake.org/) 3.26 or newer. The shipped presets require CMake 3.28 or newer.
 
-[Conan](https://conan.io/) 2 is optional, but convenient if you want CMake to install dependencies through the Conan-based presets or through `DMRG_PACKAGE_MANAGER=conan`. A minimal setup is:
-
-```bash
-python -m pip install conan
-conan profile detect
-conan remote add conan-dmrg https://neumann.theophys.kth.se/artifactory/api/conan/conan-dmrg
-```
-
-The `conan-dmrg` remote is needed in order to fetch the current version of [h5pp](https://github.com/DavidAce/h5pp).
+Use a CMake dependency provider preset to download h5pp `v2.0.0-rc.2`. Conan builds are temporarily unavailable while the project uses the h5pp 2.0 release candidate.
 
 ## Dependencies
 
@@ -60,7 +52,7 @@ The CMake variable `DMRG_PACKAGE_MANAGER` selects how dependencies are found or 
 | ---- | ---- |
 | `find` **(default)** | Use CMake's `find_package` to locate dependencies that are already available in the environment. |
 | `cmake` | Use the CMake dependency provider to download and install dependencies during configure. |
-| `conan` | Use Conan-based dependency resolution. The presets with `conan` in their name also enable the Conan dependency provider. |
+| `conan` | Temporarily unavailable during the h5pp 2.0 release candidate. |
 
 The `find` mode is usually the right choice when you manage dependencies with your operating system, Conda, Spack, a site installation on a cluster, or a manually maintained environment. The `cmake` and `conan` modes are useful when you want a more self-contained setup.
 

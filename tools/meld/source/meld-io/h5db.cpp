@@ -16,9 +16,9 @@ namespace tools::h5db {
     std::unordered_map<std::string, FileId> loadFileDatabase(const h5pp::File &h5_tgt) {
         auto                                    t_scope = tid::tic_scope(__FUNCTION__);
         std::unordered_map<std::string, FileId> fileDatabase;
-        if(h5_tgt.linkExists(".db/files")) {
+        if(h5_tgt.link(".db/files").exists()) {
             tools::logger::log->info("Loading database files");
-            auto database = h5_tgt.readTableRecords<std::vector<FileId>>(".db/files");
+            auto database = h5_tgt.table(".db/files").readRecords<std::vector<FileId>>();
             for(auto &item : database) fileDatabase[item.path] = item;
         }
         return fileDatabase;
@@ -32,11 +32,11 @@ namespace tools::h5db {
             if(dbGroup.find("/.env/") == std::string::npos) continue;
             for(const auto &dbName : {"build", "exec", "git"}) {
                 auto dbPath = h5pp::format("{}/{}", dbGroup, dbName);
-                if(not h5_tgt.linkExists(dbPath)) continue;
-                auto seedIdDb = h5_tgt.readTableRecords<std::vector<SeedId>>(dbPath);
-                auto infoKey  = h5_tgt.readAttribute<std::string>(dbPath, "key");
-                auto infoPath = h5_tgt.readAttribute<std::string>(dbPath, "path");
-                infoDataBase[infoKey] = h5_tgt.getTableInfo(infoPath);
+                if(not h5_tgt.link(dbPath).exists()) continue;
+                auto seedIdDb         = h5_tgt.table(dbPath).readRecords<std::vector<SeedId>>();
+                auto infoKey          = h5_tgt.attribute(dbPath, "key").read<std::string>();
+                auto infoPath         = h5_tgt.attribute(dbPath, "path").read<std::string>();
+                infoDataBase[infoKey] = h5_tgt.table(infoPath).getInfo();
                 auto &infoId = infoDataBase[infoKey];
                 for(const auto &seedId : seedIdDb) infoId.insert(seedId.seed, seedId.index);
             }
@@ -97,15 +97,15 @@ namespace tools::h5db {
                 // attribute to find the actual table
                 auto dbPath = h5pp::format("{}/{}", dbGroup, dbNames.front());
                 tools::logger::log->debug("Loading database {}", dbPath);
-                auto seedIdDb = h5_tgt.readTableRecords<std::vector<SeedId>>(dbPath);
-                auto infoKey  = h5_tgt.readAttribute<std::string>(dbPath, "key");
-                auto infoPath = h5_tgt.readAttribute<std::string>(dbPath, "path");
+                auto seedIdDb = h5_tgt.table(dbPath).readRecords<std::vector<SeedId>>();
+                auto infoKey  = h5_tgt.attribute(dbPath, "key").read<std::string>();
+                auto infoPath = h5_tgt.attribute(dbPath, "path").read<std::string>();
                 if constexpr(std::is_same_v<InfoType, h5pp::DsetInfo>)
-                    infoDataBase[infoKey] = h5_tgt.getDatasetInfo(infoPath);
+                    infoDataBase[infoKey] = h5_tgt.dataset(infoPath).getInfo();
                 else if constexpr(std::is_same_v<InfoType, h5pp::TableInfo>)
-                    infoDataBase[infoKey] = h5_tgt.getTableInfo(infoPath);
+                    infoDataBase[infoKey] = h5_tgt.table(infoPath).getInfo();
                 else if constexpr(std::is_same_v<InfoType, BufferedTableInfo>)
-                    infoDataBase[infoKey] = h5_tgt.getTableInfo(infoPath);
+                    infoDataBase[infoKey] = h5_tgt.table(infoPath).getInfo();
                 else
                     throw std::runtime_error(h5pp::format("Could not match InfoType: [{}]", sfinae::type_name<InfoType>()));
                 auto &infoId = infoDataBase[infoKey];
@@ -128,53 +128,20 @@ namespace tools::h5db {
     void saveDatabase(h5pp::File &h5_tgt, const std::unordered_map<std::string, FileId> &fileIdDb) {
         auto t_scope = tid::tic_scope(__FUNCTION__);
         tools::logger::log->debug("Writing database: .db/files");
-        if(not h5_tgt.linkExists(".db/files")) {
+        if(not h5_tgt.link(".db/files").exists()) {
             H5T_FileId::register_table_type();
-            h5_tgt.createTable(H5T_FileId::h5_type, ".db/files", "File database", {1000}, 3);
+            h5_tgt.table(".db/files").create(H5T_FileId::h5_type, "File database", h5pp::TableCreateOptions{.dimsChunk = h5pp::Dims{1000}, .compression = 3});
         }
         std::vector<FileId> fileIdVec;
         for(auto &fileId : fileIdDb) { fileIdVec.emplace_back(fileId.second); }
         auto sorter = [](auto &lhs, auto &rhs) { return lhs.seed < rhs.seed; };
         std::sort(fileIdVec.begin(), fileIdVec.end(), sorter);
-        h5_tgt.writeTableRecords(fileIdVec, ".db/files");
-    }
-
-    void clearInfo(std::optional<h5pp::DataInfo> &info) {
-        if(info) {
-            info->dataSize = std::nullopt;
-            info->dataByte = std::nullopt;
-            info->dataDims = std::nullopt;
-            info->h5Space  = std::nullopt;
-        }
-    }
-    void clearInfo(std::optional<h5pp::TableInfo> &info) {
-        if(info) {
-            info->h5Dset         = std::nullopt;
-            info->numRecords     = std::nullopt;
-            info->tableGroupName = std::nullopt;
-            info->tablePath      = std::nullopt;
-            info->tableExists    = std::nullopt;
-        }
-    }
-    void clearInfo(std::optional<h5pp::AttrInfo> &info) {
-        if(info) {
-            info->h5Attr   = std::nullopt;
-            info->h5Space  = std::nullopt;
-            info->linkPath = std::nullopt;
-            info->attrSize = std::nullopt;
-            info->attrByte = std::nullopt;
-            info->attrDims = std::nullopt;
-        }
+        h5_tgt.table(".db/files").writeRecords(fileIdVec);
     }
 
     template<typename InfoType>
     void saveDatabase(h5pp::File &h5_tgt, std::unordered_map<std::string, InfoId<InfoType>> &infoDb) {
         auto                           t_scope = tid::tic_scope(__FUNCTION__);
-        std::optional<h5pp::DataInfo>  dataInfoKey;
-        std::optional<h5pp::DataInfo>  dataInfoPath;
-        std::optional<h5pp::AttrInfo>  attrInfoKey;
-        std::optional<h5pp::AttrInfo>  attrInfoPath;
-        std::optional<h5pp::TableInfo> tableInfo;
         {
             for(const auto &[infoKey, infoId] : infoDb) infoId.info.assertReadReady();
         }
@@ -198,35 +165,15 @@ namespace tools::h5db {
                 throw std::runtime_error(h5pp::format("Failed to identify InfoType: {}", sfinae::type_name<InfoType>()));
             std::string tgtDbPath = h5pp::format("{}/.db/{}", tgtPath.parent_path().string(), tgtPath.filename().string());
             tools::logger::log->debug("Saving database: {}", tgtDbPath);
-            if(not h5_tgt.linkExists(tgtDbPath)) {
+            auto table = h5_tgt.table(tgtDbPath);
+            if(not table.exists()) {
                 H5T_SeedId::register_table_type();
-                if(tableInfo) {
-                    clearInfo(tableInfo);
-                    tableInfo->tablePath = tgtDbPath;
-                    h5_tgt.createTable(tableInfo.value());
-                } else {
-                    tableInfo = h5_tgt.createTable(H5T_SeedId::h5_type, tgtDbPath, "Seed index database", {1000}, 4);
-                }
-
-                if(attrInfoKey and dataInfoKey and attrInfoPath and dataInfoPath) {
-                    // Renew some of the metdata
-                    clearInfo(attrInfoKey);
-                    clearInfo(attrInfoPath);
-                    clearInfo(dataInfoKey);
-                    clearInfo(dataInfoPath);
-                    attrInfoKey->linkPath  = tgtDbPath;
-                    attrInfoPath->linkPath = tgtDbPath;
-
-                    h5_tgt.writeAttribute(infoKey, dataInfoKey.value(), attrInfoKey.value());
-                    h5_tgt.writeAttribute(tgtPath.string(), dataInfoPath.value(), attrInfoPath.value());
-
-                } else {
-                    attrInfoKey  = h5_tgt.writeAttribute(infoKey, tgtDbPath, "key");
-                    attrInfoPath = h5_tgt.writeAttribute(tgtPath.string(), tgtDbPath, "path");
-                }
+                const h5pp::TableCreateOptions options{.dimsChunk = h5pp::Dims{1000}, .compression = 4};
+                table.create(H5T_SeedId::h5_type, "Seed index database", options);
+                table.attribute("key").write(infoKey);
+                table.attribute("path").write(tgtPath.string());
             }
-            if(seedIdxVec.empty()) continue;
-            h5_tgt.writeTableRecords(seedIdxVec, tgtDbPath);
+            if(not seedIdxVec.empty()) table.writeRecords(seedIdxVec);
         }
     }
     template void saveDatabase(h5pp::File &h5_tgt, std::unordered_map<std::string, InfoId<h5pp::DsetInfo>> &infoDb);

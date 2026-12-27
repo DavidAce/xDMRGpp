@@ -48,11 +48,11 @@ namespace {
     [[nodiscard]] StatusSnapshot read_status_snapshot(const fs::path &h5path) {
         h5pp::File file(h5path, h5pp::FileAccess::READONLY);
         auto       status_path = std::string("xDMRG/state_emid/status");
-        if(not file.linkExists(status_path)) throw except::runtime_error("Missing status table in {}", h5path.string());
+        if(not file.link(status_path).exists()) throw except::runtime_error("Missing status table in {}", h5path.string());
 
         StatusSnapshot snapshot;
-        snapshot.events = file.readTableField<std::vector<StorageEvent>>(status_path, "event", h5pp::TableSelection::ALL);
-        snapshot.iters  = file.readTableField<std::vector<uint64_t>>(status_path, "iter", h5pp::TableSelection::ALL);
+        snapshot.events = file.table(status_path).readField<std::vector<StorageEvent>>("event", h5pp::TableSelection::ALL);
+        snapshot.iters  = file.table(status_path).readField<std::vector<uint64_t>>("iter", h5pp::TableSelection::ALL);
         if(snapshot.events.size() != snapshot.iters.size())
             throw except::runtime_error("Status table fields have different lengths in {}", h5path.string());
         return snapshot;
@@ -102,10 +102,14 @@ int main() {
 
     {
         h5pp::File file(output_path, h5pp::FileAccess::READONLY);
-        if(not file.linkExists(state_prefix)) throw except::runtime_error("Missing resumed state prefix in {}", output_path.string());
-        auto algorithm_can_resume = file.readAttribute<bool>(state_prefix, "algorithm_can_resume");
-        auto algorithm_stop       = file.readAttribute<std::string>(state_prefix, "algorithm_stop");
+        if(not file.link(state_prefix).exists()) throw except::runtime_error("Missing resumed state prefix in {}", output_path.string());
+        auto algorithm_can_resume = file.attribute(state_prefix, "algorithm_can_resume").read<bool>();
+        auto algorithm_stop       = file.attribute(state_prefix, "algorithm_stop").read<std::string>();
         if(not algorithm_can_resume) throw except::runtime_error("Expected xDMRG/state_emid to be resumable");
+        for(auto name : {"mps_is_saved", "model_is_saved"}) {
+            auto path = file.attribute(state_prefix, name).read<std::string>();
+            if(not file.link(path).exists()) throw except::runtime_error("Checkpoint attribute {} points to missing object {}", name, path);
+        }
         if(algorithm_stop != "MAX_ITERS") throw except::runtime_error("Expected first run to stop with MAX_ITERS, got {}", algorithm_stop);
     }
 

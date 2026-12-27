@@ -204,15 +204,15 @@ void IsingMajorana<Scalar>::set_averages(std::vector<TableMap> all_parameters, b
 
 template<typename Scalar>
 void IsingMajorana<Scalar>::save_hamiltonian(h5pp::File &file, std::string_view hamiltonian_table_path) const {
-    if(not file.linkExists(hamiltonian_table_path)) file.createTable(h5tb.get_h5_type(), hamiltonian_table_path, "Ising-Majorana");
-    file.appendTableRecords(h5tb.param, hamiltonian_table_path);
+    if(not file.link(hamiltonian_table_path).exists()) file.table(hamiltonian_table_path).create(h5tb.get_h5_type(), "Ising-Majorana");
+    file.table(hamiltonian_table_path).appendRecords(h5tb.param);
 }
 
 template<typename Scalar>
 void IsingMajorana<Scalar>::load_hamiltonian(const h5pp::File &file, std::string_view model_path) {
     auto ham_table = fmt::format("{}/hamiltonian", model_path);
-    if(file.linkExists(ham_table)) {
-        h5tb.param                       = file.readTableRecords<h5tb_ising_majorana::table>(ham_table, position);
+    if(file.link(ham_table).exists()) {
+        h5tb.param                       = file.table(ham_table).readRecords<h5tb_ising_majorana::table>(position);
         all_mpo_parameters_have_been_set = true;
     } else
         throw except::runtime_error("could not load mpo: table [{}] does not exist", ham_table);
@@ -226,7 +226,7 @@ void IsingMajorana<Scalar>::load_hamiltonian(const h5pp::File &file, std::string
     if(get_position() + 2 < settings::model::model_size) local_energy_upper_bound += std::abs(h5tb.param.g);
 
     // Calculate the global upper bound
-    auto all_param            = file.readTableRecords<std::vector<h5tb_ising_majorana::table>>(ham_table, h5pp::TableSelection::ALL);
+    auto all_param            = file.table(ham_table).readRecords<std::vector<h5tb_ising_majorana::table>>(h5pp::TableSelection::ALL);
     global_energy_upper_bound = 0;
     for(const auto &param : all_param) {
         global_energy_upper_bound += std::abs(param.h_rand) + 2 * std::abs(param.g);

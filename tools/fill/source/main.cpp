@@ -104,11 +104,11 @@ int main(int argc, char *argv[]) {
                 auto h5tgt       = h5pp::File(outfile, h5pp::FileAccess::READWRITE);
                 auto found_dsets = std::vector<std::string>();
                 for(const auto &dset : expected_dsets) {
-                    if(h5tgt.linkExists(dset)) found_dsets.emplace_back(dset);
+                    if(h5tgt.link(dset).exists()) found_dsets.emplace_back(dset);
                 }
                 if(found_dsets.size() == expected_dsets.size()) { continue; }
-                if(h5tgt.readAttribute<uint8_t>("xDMRG/state_emid", "algorithm_has_finished") != 1) { continue; }
-                auto config_filename = fmt::format("{}/{}", settings::prefix, h5tgt.readDataset<std::string>("common/config_filename"));
+                if(h5tgt.attribute("xDMRG/state_emid", "algorithm_has_finished").read<uint8_t>() != 1) { continue; }
+                auto config_filename = fmt::format("{}/{}", settings::prefix, h5tgt.dataset("common/config_filename").read<std::string>());
                 if(config_filename != settings::input::config_filename) {
                     //  Try loading the given config file.
                     //  Note that there is a default "input/input.config" if none was given
@@ -149,8 +149,8 @@ int main(int argc, char *argv[]) {
                     state.set_name(name);
 
                     // Reload the bond and truncation error limits (could be different in the config compared to the status we just loaded)
-                    status.trnc_min                   = settings::precision::svd_truncation_min;
-                    status.trnc_max                   = settings::precision::svd_truncation_max;
+                    status.trnc_min                   = settings::solvers::svd::truncation_min;
+                    status.trnc_max                   = settings::solvers::svd::truncation_max;
                     status.bond_min                   = settings::get_bond_min(status.algo_type);
                     status.bond_max                   = settings::get_bond_max(status.algo_type);
                     status.trnc_limit_has_reached_min = false;
@@ -161,14 +161,14 @@ int main(int argc, char *argv[]) {
 
                     // Load the subsystem entanglement entropy instead of calculating it (expensive!)
                     auto L    = state.get_length<long>();
-                    auto sees = h5tgt.readDataset<std::optional<Eigen::Tensor<double, 3>>>("xDMRG/state_emid/subsystem_entanglement_entropies");
+                    auto sees = h5tgt.dataset("xDMRG/state_emid/subsystem_entanglement_entropies").read<std::optional<Eigen::Tensor<double, 3>>>();
                     if(sees.has_value()) state.measurements.subsystem_entanglement_entropies = Eigen::Map<Eigen::ArrayXXd>(sees->data(), L, L);
 
                     status.event = StorageEvent::FINISHED;
                     save_data(h5tgt, state, status);
 
-                    auto status_rbds = h5tgt.readTableRecords<std::vector<AlgorithmStatus>>("xDMRG/state_emid/rbds/status", h5pp::TableSelection::ALL);
-                    sees             = h5tgt.readDataset<std::optional<Eigen::Tensor<double, 3>>>("xDMRG/state_emid/rbds/subsystem_entanglement_entropies");
+                    auto status_rbds = h5tgt.table("xDMRG/state_emid/rbds/status").readRecords<std::vector<AlgorithmStatus>>(h5pp::TableSelection::ALL);
+                    sees             = h5tgt.dataset("xDMRG/state_emid/rbds/subsystem_entanglement_entropies").read<std::optional<Eigen::Tensor<double, 3>>>();
                     for(const auto &[sidx, srec] : iter::enumerate(status_rbds)) {
                         state.clear_measurements();
                         state.clear_cache();
@@ -177,8 +177,8 @@ int main(int argc, char *argv[]) {
                         save_data(h5tgt, state, srec);
                     }
 
-                    auto status_rtes = h5tgt.readTableRecords<std::vector<AlgorithmStatus>>("xDMRG/state_emid/rtes/status", h5pp::TableSelection::ALL);
-                    sees             = h5tgt.readDataset<std::optional<Eigen::Tensor<double, 3>>>("xDMRG/state_emid/rtes/subsystem_entanglement_entropies");
+                    auto status_rtes = h5tgt.table("xDMRG/state_emid/rtes/status").readRecords<std::vector<AlgorithmStatus>>(h5pp::TableSelection::ALL);
+                    sees             = h5tgt.dataset("xDMRG/state_emid/rtes/subsystem_entanglement_entropies").read<std::optional<Eigen::Tensor<double, 3>>>();
                     for(const auto &[sidx, srec] : iter::enumerate(status_rtes)) {
                         state.clear_measurements();
                         state.clear_cache();

@@ -14,7 +14,7 @@ class AlgorithmStatus;
 enum class StorageLevel;
 enum class SimulationTask;
 struct StorageInfo;
-namespace h5pp {
+namespace h5pp::inline v2 {
     class File;
 }
 

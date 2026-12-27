@@ -48,7 +48,8 @@ void tools::finite::h5::save::data(h5pp::File &h5file, const StorageInfo &sinfo,
     auto         size   = Eigen::internal::array_prod(dims);
     H5D_layout_t layout = size > 10 ? H5D_CHUNKED : H5D_CONTIGUOUS;
     tools::log->trace("Writing to dataset: {} | event {}", data_path, enum2sv(sinfo.storage_event));
-    h5file.writeDataset(data, data_path, dims, layout);
+    h5pp::Dims shape(dims.begin(), dims.end());
+    h5file.dataset(data_path).create(data, h5pp::DatasetCreateOptions{.dims = shape, .h5Layout = layout}).write(data, h5pp::DatasetWriteOptions{.dims = shape});
     tools::common::h5::save::set_save_attrs(h5file, data_path, sinfo);
     tools::common::h5::tmp::copy_from_tmp(h5file, sinfo.iter, sinfo.step, sinfo.storage_event, copy_policy);
 }
@@ -66,7 +67,7 @@ void save_data(h5pp::File &h5file, const StorageInfo &sinfo, const T &data, std:
     else
         layout = H5D_layout_t::H5D_CHUNKED;
     tools::log->trace("Writing to dataset: {} | event {}", data_path, enum2sv(sinfo.storage_event));
-    h5file.writeDataset(data, data_path, layout);
+    h5file.dataset(data_path).create(data, h5pp::DatasetCreateOptions{.h5Layout = layout}).write(data);
     tools::common::h5::save::set_save_attrs(h5file, data_path, sinfo);
 }
 
@@ -89,7 +90,7 @@ void tools::finite::h5::save::measurements(h5pp::File &h5file, const StorageInfo
 
     // Check if the current entry has already been appended
     auto attrs = tools::common::h5::save::get_save_attrs(h5file, table_path);
-    if(not attrs.link_exists) h5file.createTable(h5pp_table_measurements_finite<Scalar>::get_h5t(), table_path, "measurements");
+    if(not attrs.link_exists) h5file.table(table_path).create(h5pp_table_measurements_finite<Scalar>::get_h5t(), "measurements");
     if(attrs == sinfo) return;
     auto offset = tools::common::h5::save::get_table_offset(h5file, table_path, sinfo, attrs);
 
@@ -138,7 +139,7 @@ void tools::finite::h5::save::measurements(h5pp::File &h5file, const StorageInfo
 
     tools::log->trace("Writing to table: {} | event {} | offset {} | policy {}", table_path, enum2sv(sinfo.storage_event), offset,
                       flag2str(settings::storage::table::measurements::policy));
-    h5file.writeTableRecords(measurement_entry, table_path, offset);
+    h5file.table(table_path).writeRecords(measurement_entry, offset);
     tools::common::h5::save::set_save_attrs(h5file, table_path, sinfo);
 }
 
@@ -181,11 +182,12 @@ void tools::finite::h5::save::expectations(h5pp::File &h5file, const StorageInfo
             std::vector<hsize_t> dims = {rows, 0};
             std::vector<hsize_t> chnk = {rows, settings::storage::dataset::expectation_values_spin_xyz::chunksize};
             using Real                = typename MeasurementsStateFinite<Scalar>::RealScalar;
-            h5file.createDataset(dset_path, h5pp::type::getH5Type<Real>(), H5D_CHUNKED, dims, chnk);
+            h5file.dataset(dset_path).create(
+                h5pp::DatasetCreateOptions{.dims = dims, .dimsChunk = chnk, .h5Layout = H5D_CHUNKED, .h5Type = h5pp::type::getH5Type<Real>()});
         }
         tools::log->trace("Writing to dataset: {} | event {} | policy {}", dset_path, enum2sv(sinfo.storage_event),
                           flag2str(settings::storage::dataset::expectation_values_spin_xyz::policy));
-        h5file.appendToDataset(state.measurements.expectation_values_sz.value(), dset_path, 1);
+        h5file.dataset(dset_path).append(state.measurements.expectation_values_sz.value(), 1);
         tools::common::h5::save::set_save_attrs(h5file, dset_path, sinfo);
     }
 }
@@ -219,14 +221,18 @@ void tools::finite::h5::save::statevector(h5pp::File &h5file, const StorageInfo 
         std::vector<hsize_t> dims = {rows, 0};
         std::vector<hsize_t> chnk = {rows, settings::storage::dataset::statevector::chunksize};
         using vector_type         = typename std::remove_cvref_t<decltype(statevector)>::Scalar;
-        h5file.createDataset(dset_path, h5pp::type::getH5Type<vector_type>(), H5D_CHUNKED, dims, chnk, std::nullopt, 1);
-        h5file.writeAttribute("extent-1,offset,iter", dset_path, "index");
-        h5file.writeAttribute("Dense statevector", dset_path, "description");
+        h5file.dataset(dset_path).create(h5pp::DatasetCreateOptions{.dims        = dims,
+                                                                    .dimsChunk   = chnk,
+                                                                    .h5Layout    = H5D_CHUNKED,
+                                                                    .compression = 1,
+                                                                    .h5Type      = h5pp::type::getH5Type<vector_type>()});
+        h5file.attribute(dset_path, "index").write("extent-1,offset,iter");
+        h5file.attribute(dset_path, "description").write("Dense statevector");
     }
 
     tools::log->trace("Writing to dataset: {} | event {} | policy {}", dset_path, enum2sv(sinfo.storage_event),
                       flag2str(sinfo.get_dataset_storage_policy(dset_path)));
-    h5file.appendToDataset(statevector, dset_path, 1, data_dims);
+    h5file.dataset(dset_path).append(statevector, 1, h5pp::DatasetAppendOptions{.dims = data_dims});
     tools::common::h5::save::set_save_attrs(h5file, dset_path, sinfo);
 }
 
@@ -246,13 +252,17 @@ void tools::finite::h5::save::opdm(h5pp::File &h5file, const StorageInfo &sinfo,
         std::vector<hsize_t> dims = {rows, cols, 0};
         std::vector<hsize_t> chnk = {rows, cols, settings::storage::dataset::opdm::chunksize};
         using opdm_type           = typename std::remove_cvref_t<decltype(opdm)>::Scalar;
-        h5file.createDataset(dset_path, h5pp::type::getH5Type<opdm_type>(), H5D_CHUNKED, dims, chnk, std::nullopt, 2);
-        h5file.writeAttribute("extent-1,offset,iter", dset_path, "index");
-        h5file.writeAttribute("One-particle density matrix", dset_path, "description");
+        h5file.dataset(dset_path).create(h5pp::DatasetCreateOptions{.dims        = dims,
+                                                                    .dimsChunk   = chnk,
+                                                                    .h5Layout    = H5D_CHUNKED,
+                                                                    .compression = 2,
+                                                                    .h5Type      = h5pp::type::getH5Type<opdm_type>()});
+        h5file.attribute(dset_path, "index").write("extent-1,offset,iter");
+        h5file.attribute(dset_path, "description").write("One-particle density matrix");
     }
     tools::log->trace("Writing to dataset: {} | event {} | policy {}", dset_path, enum2sv(sinfo.storage_event),
                       flag2str(sinfo.get_dataset_storage_policy(dset_path)));
-    h5file.appendToDataset(opdm, dset_path, 2);
+    h5file.dataset(dset_path).append(opdm, 2);
     tools::common::h5::save::set_save_attrs(h5file, dset_path, sinfo);
 }
 
@@ -275,7 +285,7 @@ void tools::finite::h5::save::data_as_table(h5pp::File &h5file, const StorageInf
 
     // Check if the current entry has already been appended
     auto attrs = tools::common::h5::save::get_save_attrs(h5file, table_path);
-    if(not attrs.link_exists) h5file.createTable(h5_type, table_path, table_title);
+    if(not attrs.link_exists) h5file.table(table_path).create(h5_type, table_title);
     if(attrs == sinfo) return;
     auto offset = tools::common::h5::save::get_table_offset(h5file, table_path, sinfo, attrs);
 
@@ -283,7 +293,7 @@ void tools::finite::h5::save::data_as_table(h5pp::File &h5file, const StorageInf
                       flag2str(sinfo.get_table_storage_policy(table_name)));
     // Copy the data into an std::vector<std::byte> stream, which will act as a struct for our table entry
     auto entry = h5pp_table_data<T>::make_entry(sinfo.iter, sinfo.step, sinfo.position, sinfo.storage_event, sinfo.bond_lim, data, size);
-    h5file.writeTableRecords(entry, table_path, offset);
+    h5file.table(table_path).writeRecords(entry, offset);
     tools::common::h5::save::set_save_attrs(h5file, table_path, sinfo);
 }
 
@@ -299,7 +309,7 @@ void tools::finite::h5::save::data_as_table_vla(h5pp::File &h5file, const Storag
 
     // Check if the current entry has already been appended
     auto attrs = tools::common::h5::save::get_save_attrs(h5file, table_path);
-    if(not attrs.link_exists) h5file.createTable(h5_type, table_path, table_title);
+    if(not attrs.link_exists) h5file.table(table_path).create(h5_type, table_title);
     if(attrs == sinfo) return;
     auto offset = tools::common::h5::save::get_table_offset(h5file, table_path, sinfo, attrs);
 
@@ -307,7 +317,7 @@ void tools::finite::h5::save::data_as_table_vla(h5pp::File &h5file, const Storag
     tools::log->trace("Writing to table: {} | event {} | offset {} | policy {}", table_path, enum2sv(sinfo.storage_event), offset,
                       flag2str(sinfo.get_table_storage_policy(table_name)));
     auto entry = h5pp_table_data<T>::make_entry(sinfo.iter, sinfo.step, sinfo.position, sinfo.storage_event, sinfo.bond_lim, data.data(), data.size());
-    h5file.writeTableRecords(entry, table_path, offset);
+    h5file.table(table_path).writeRecords(entry, offset);
     tools::common::h5::save::set_save_attrs(h5file, table_path, sinfo);
 }
 
@@ -349,23 +359,23 @@ void tools::finite::h5::save::subsystem_entanglement_entropies(h5pp::File &h5fil
         std::vector<hsize_t> dims = {rows, cols, 0};
         std::vector<hsize_t> chnk = {rows, cols, settings::storage::dataset::subsystem_entanglement_entropies::chunksize};
         using Real                = typename MeasurementsStateFinite<Scalar>::RealScalar;
-        h5file.createDataset(dset_path, h5pp::type::getH5Type<Real>(), H5D_CHUNKED, dims, chnk, std::nullopt, 2);
-        h5file.writeAttribute("extent-1,offset,iter", dset_path, "index");
-        h5file.writeAttribute("Entanglement entropies for subsystems", dset_path, "description");
+        h5file.dataset(dset_path).create(
+            h5pp::DatasetCreateOptions{.dims = dims, .dimsChunk = chnk, .h5Layout = H5D_CHUNKED, .compression = 2, .h5Type = h5pp::type::getH5Type<Real>()});
+        h5file.attribute(dset_path, "index").write("extent-1,offset,iter");
+        h5file.attribute(dset_path, "description").write("Entanglement entropies for subsystems");
     }
 
     auto offset = tools::common::h5::save::get_table_offset(h5file, dset_path, sinfo, attrs);
-    auto dims   = h5file.getDatasetDimensions(dset_path);
+    auto dims   = h5file.dataset(dset_path).getInfo().dsetDims.value();
     if(offset < dims[2]) { // Found an existing record
         tools::log->trace("Writing to dataset: {} | offset {} | event {} | policy {}", dset_path, offset, enum2sv(sinfo.storage_event),
                           flag2str(sinfo.get_dataset_storage_policy(dset_path)));
-        auto opts = h5pp::Options();
         auto slab = h5pp::Hyperslab({0, 0, offset}, {rows, cols, 1l});
-        h5file.writeHyperslab(state.measurements.subsystem_entanglement_entropies.value(), dset_path, slab);
+        h5file.dataset(dset_path).select(slab).write(state.measurements.subsystem_entanglement_entropies.value(), {.resizePolicy = h5pp::ResizePolicy::OFF});
     } else {
         tools::log->trace("Writing to dataset: {} | event {} | policy {}", dset_path, offset, enum2sv(sinfo.storage_event),
                           flag2str(sinfo.get_dataset_storage_policy(dset_path)));
-        h5file.appendToDataset(state.measurements.subsystem_entanglement_entropies.value(), dset_path, 2);
+        h5file.dataset(dset_path).append(state.measurements.subsystem_entanglement_entropies.value(), 2);
     }
     tools::common::h5::save::set_save_attrs(h5file, dset_path, sinfo);
 }
@@ -385,22 +395,22 @@ void tools::finite::h5::save::information_lattice(h5pp::File &h5file, const Stor
         std::vector<hsize_t> dims = {rows, cols, 0};
         std::vector<hsize_t> chnk = {rows, cols, settings::storage::dataset::information_lattice::chunksize};
         using Real                = typename MeasurementsStateFinite<Scalar>::RealScalar;
-        h5file.createDataset(dset_path, h5pp::type::getH5Type<Real>(), H5D_CHUNKED, dims, chnk, std::nullopt, 2);
-        h5file.writeAttribute("extent-1,offset,iter", dset_path, "index");
-        h5file.writeAttribute("Information lattice", dset_path, "description");
+        h5file.dataset(dset_path).create(
+            h5pp::DatasetCreateOptions{.dims = dims, .dimsChunk = chnk, .h5Layout = H5D_CHUNKED, .compression = 2, .h5Type = h5pp::type::getH5Type<Real>()});
+        h5file.attribute(dset_path, "index").write("extent-1,offset,iter");
+        h5file.attribute(dset_path, "description").write("Information lattice");
     }
     auto offset = tools::common::h5::save::get_table_offset(h5file, dset_path, sinfo, attrs);
-    auto dims   = h5file.getDatasetDimensions(dset_path);
+    auto dims   = h5file.dataset(dset_path).getInfo().dsetDims.value();
     if(offset < dims[2]) { // Found an existing record
         tools::log->trace("Writing to dataset: {} | offset {} | event {} | policy {}", dset_path, offset, enum2sv(sinfo.storage_event),
                           flag2str(sinfo.get_dataset_storage_policy(dset_path)));
-        auto opts = h5pp::Options();
         auto slab = h5pp::Hyperslab({0, 0, offset}, {rows, cols, 1l});
-        h5file.writeHyperslab(state.measurements.information_lattice.value(), dset_path, slab);
+        h5file.dataset(dset_path).select(slab).write(state.measurements.information_lattice.value(), {.resizePolicy = h5pp::ResizePolicy::OFF});
     } else {
         tools::log->trace("Writing to dataset: {} | event {} | policy {}", dset_path, enum2sv(sinfo.storage_event),
                           flag2str(sinfo.get_dataset_storage_policy(dset_path)));
-        h5file.appendToDataset(state.measurements.information_lattice.value(), dset_path, 2);
+        h5file.dataset(dset_path).append(state.measurements.information_lattice.value(), 2);
     }
     tools::common::h5::save::set_save_attrs(h5file, dset_path, sinfo);
 }
@@ -414,7 +424,7 @@ void tools::finite::h5::save::information_per_scale(h5pp::File &h5file, const St
     auto information_per_scale = tools::finite::measure::information_per_scale(state);
     tools::finite::h5::save::data_as_table(h5file, sinfo, information_per_scale, "information_per_scale", "Information per length scale", "scale");
     auto information_center_of_mass = tools::finite::measure::information_center_of_mass(state);
-    h5file.writeAttribute(information_center_of_mass, table_path, "information_center_of_mass");
+    h5file.attribute(table_path, "information_center_of_mass").write(information_center_of_mass);
 }
 
 template<typename Scalar>
@@ -427,7 +437,7 @@ void tools::finite::h5::save::information_center_of_mass(h5pp::File &h5file, con
     tools::log->info("information_center_of_mass: {:.16f} | t = {:.3e}", information_center_of_mass,
                      state.measurements.see_time.has_value() ? state.measurements.see_time.value() : std::numeric_limits<double>::quiet_NaN());
     tools::finite::h5::save::data_as_table(h5file, sinfo, information_center_of_mass, "information_center_of_mass", "Information center of mass", "scale");
-    if(state.measurements.see_time.has_value()) h5file.writeAttribute(state.measurements.see_time.value(), table_path, "time_see");
+    if(state.measurements.see_time.has_value()) h5file.attribute(table_path, "time_see").write(state.measurements.see_time.value());
 }
 
 template<typename Scalar>
@@ -452,13 +462,14 @@ void tools::finite::h5::save::number_probabilities(h5pp::File &h5file, const Sto
         std::vector<hsize_t> dims = {rows, cols, 0};
         std::vector<hsize_t> chnk = {rows, cols, settings::storage::dataset::number_probabilities::chunksize};
         using Real                = typename MeasurementsStateFinite<Scalar>::RealScalar;
-        h5file.createDataset(dset_path, h5pp::type::getH5Type<Real>(), H5D_CHUNKED, dims, chnk, std::nullopt, 6);
-        h5file.writeAttribute("n_count, site, time", dset_path, "index");
-        h5file.writeAttribute("Probability of finding n_count particles to the left of a site at a time index", dset_path, "description");
+        h5file.dataset(dset_path).create(
+            h5pp::DatasetCreateOptions{.dims = dims, .dimsChunk = chnk, .h5Layout = H5D_CHUNKED, .compression = 6, .h5Type = h5pp::type::getH5Type<Real>()});
+        h5file.attribute(dset_path, "index").write("n_count, site, time");
+        h5file.attribute(dset_path, "description").write("Probability of finding n_count particles to the left of a site at a time index");
     }
     tools::log->trace("Writing to dataset: {} | event {} | policy {}", dset_path, enum2sv(sinfo.storage_event),
                       flag2str(sinfo.get_dataset_storage_policy(dset_path)));
-    h5file.appendToDataset(state.measurements.number_probabilities.value(), dset_path, 2);
+    h5file.dataset(dset_path).append(state.measurements.number_probabilities.value(), 2);
     tools::common::h5::save::set_save_attrs(h5file, dset_path, sinfo);
     // Do not append if the iteration number is smaller than the dataset iter dimension
     // auto num_entries = h5file.getDatasetDimensions(dset_path).back();
@@ -519,35 +530,38 @@ void tools::finite::h5::save::state(h5pp::File &h5file, const StorageInfo &sinfo
     tools::log->trace("Writing mps: {} | event {} | policy {}", mps_prefix, enum2sv(sinfo.storage_event), flag2str(sinfo.get_state_storage_policy()));
     for(const auto &mps : state.mps_sites) {
         auto dsetName = fmt::format("{}/M_{}", mps_prefix, mps->template get_position<long>());
-        // Delete preexisting arrays. We can keep scalars since they are just overwritten
-        h5file.deleteAttribute(dsetName, "L");
-        h5file.deleteAttribute(dsetName, "LC");
-        h5file.deleteAttribute(dsetName, "truncation_error_LC");
+        auto dataset  = h5file.dataset(dsetName);
+        if(dataset.exists()) {
+            // Array attributes must be recreated if the bond dimensions change.
+            const auto info = dataset.getInfo();
+            for(auto name : {"L", "LC", "truncation_error_LC"}) h5pp::hdf5::deleteAttribute(info.h5File.value(), dsetName, name, h5file.plists.linkAccess);
+        }
 
+        const h5pp::DatasetCreateOptions chunked{.h5Layout = H5D_CHUNKED};
         if(mpsIsReal) {
-            h5file.writeDataset(Eigen::Tensor<RealScalar<Scalar>, 3>(mps->get_M_bare().real()), dsetName,
-                                H5D_CHUNKED); // Important to write bare matrices!!
+            Eigen::Tensor<RealScalar<Scalar>, 3> matrix = mps->get_M_bare().real();
+            dataset.create(matrix, chunked).write(matrix);
         } else {
-            h5file.writeDataset(mps->get_M_bare(), dsetName, H5D_CHUNKED); // Important to write bare matrices!!
+            dataset.create(mps->get_M_bare(), chunked).write(mps->get_M_bare());
         }
 
         // TODO: what happens if L is shorter than an existing L? Does it overwrite?
-        h5file.writeAttribute(Eigen::Tensor<RealScalar<Scalar>, 1>(mps->get_L().real()), dsetName, "L");
-        h5file.writeAttribute(mps->template get_position<long>(), dsetName, "position");
-        h5file.writeAttribute(mps->get_M_bare().dimensions(), dsetName, "dimensions");
-        h5file.writeAttribute(mps->get_label(), dsetName, "label");
-        h5file.writeAttribute(mps->get_truncation_error(), dsetName, "truncation_error");
-        h5file.writeAttribute(mps->get_unique_id(), dsetName, "unique_id");
-        h5file.writeAttribute(mps->isCenter(), dsetName, "isCenter");
+        h5file.attribute(dsetName, "L").write(Eigen::Tensor<RealScalar<Scalar>, 1>(mps->get_L().real()));
+        h5file.attribute(dsetName, "position").write(mps->template get_position<long>());
+        h5file.attribute(dsetName, "dimensions").write(mps->get_M_bare().dimensions());
+        h5file.attribute(dsetName, "label").write(mps->get_label());
+        h5file.attribute(dsetName, "truncation_error").write(mps->get_truncation_error());
+        h5file.attribute(dsetName, "unique_id").write(mps->get_unique_id());
+        h5file.attribute(dsetName, "isCenter").write(mps->isCenter());
         if(mps->isCenter()) {
-            h5file.writeAttribute(Eigen::Tensor<RealScalar<Scalar>, 1>(mps->get_LC().real()), dsetName, "LC");
-            h5file.writeAttribute(mps->get_truncation_error_LC(), dsetName, "truncation_error_LC");
+            h5file.attribute(dsetName, "LC").write(Eigen::Tensor<RealScalar<Scalar>, 1>(mps->get_LC().real()));
+            h5file.attribute(dsetName, "truncation_error_LC").write(mps->get_truncation_error_LC());
         }
     }
-    h5file.writeAttribute(state.template get_length<size_t>(), mps_prefix, "model_size");
-    h5file.writeAttribute(state.template get_position<long>(), mps_prefix, "position");
-    h5file.writeAttribute(sinfo.algo_type, mps_prefix, "algo_type", std::nullopt, h5_enum_algo_type::get_h5t());
-    h5file.writeAttribute(mps_prefix, sinfo.get_state_prefix(), "mps_is_saved");
+    h5file.attribute(mps_prefix, "model_size").write(state.template get_length<size_t>());
+    h5file.attribute(mps_prefix, "position").write(state.template get_position<long>());
+    h5file.attribute(mps_prefix, "algo_type").write(sinfo.algo_type, h5pp::AttributeWriteOptions{.h5Type = h5_enum_algo_type::get_h5t()});
+    h5file.attribute(sinfo.get_state_prefix(), "mps_is_saved").write(mps_prefix);
     tools::common::h5::save::set_save_attrs(h5file, mps_prefix, sinfo);
 }
 
@@ -556,15 +570,15 @@ template<typename Scalar>
 void tools::finite::h5::save::model(h5pp::File &h5file, const StorageInfo &sinfo, const ModelFinite<Scalar> &model) {
     if(not should_save(sinfo, settings::storage::table::model::policy)) return;
     std::string table_path = fmt::format("{}/model/hamiltonian", sinfo.algo_name);
-    if(h5file.linkExists(table_path)) return tools::log->debug("The hamiltonian has already been written to [{}]", table_path);
+    if(h5file.link(table_path).exists()) return tools::log->debug("The hamiltonian has already been written to [{}]", table_path);
 
     tools::log->trace("Writing table: {} | event {} | policy {}", table_path, enum2sv(sinfo.storage_event), flag2str(settings::storage::table::model::policy));
     auto t_hdf = tid::tic_scope("model", tid::level::higher);
     for(auto site = 0ul; site < model.get_length(); site++) model.get_mpo(site).save_hamiltonian(h5file, table_path);
-    h5file.writeAttribute(settings::model::model_size, table_path, "model_size");
-    h5file.writeAttribute(settings::model::model_type, table_path, "model_type");
-    h5file.writeAttribute(enum2sv(settings::model::model_type), table_path, "model_name");
-    h5file.writeAttribute(table_path, sinfo.get_state_prefix(), "model_is_saved");
+    h5file.attribute(table_path, "model_size").write(settings::model::model_size);
+    h5file.attribute(table_path, "model_type").write(settings::model::model_type);
+    h5file.attribute(table_path, "model_name").write(enum2sv(settings::model::model_type));
+    h5file.attribute(sinfo.get_state_prefix(), "model_is_saved").write(table_path);
 }
 
 /*! Write all the MPO's with site info in attributes */
@@ -573,12 +587,12 @@ void tools::finite::h5::save::mpo(h5pp::File &h5file, const StorageInfo &sinfo, 
     if(not should_save(sinfo, settings::storage::mpo::model::policy)) return;
     std::string mpo_prefix = fmt::format("{}/model/mpo", sinfo.get_state_prefix());
     // We do not expect the MPO's to change. Therefore, if they exist, there is nothing else to do here
-    if(h5file.linkExists(mpo_prefix)) return tools::log->trace("The MPO's have already been written to [{}]", mpo_prefix);
+    if(h5file.link(mpo_prefix).exists()) return tools::log->trace("The MPO's have already been written to [{}]", mpo_prefix);
     auto t_hdf = tid::tic_scope("mpo", tid::level::higher);
     tools::log->trace("Writing mpos: {} | event {} | policy {}", mpo_prefix, enum2sv(sinfo.storage_event), flag2str(sinfo.get_mpo_storage_policy(mpo_prefix)));
     for(size_t pos = 0; pos < model.get_length(); pos++) { model.get_mpo(pos).save_mpo(h5file, mpo_prefix); }
-    h5file.writeAttribute(settings::model::model_size, mpo_prefix, "model_size");
-    h5file.writeAttribute(enum2sv(settings::model::model_type), mpo_prefix, "model_type");
+    h5file.attribute(mpo_prefix, "model_size").write(settings::model::model_size);
+    h5file.attribute(mpo_prefix, "model_type").write(enum2sv(settings::model::model_type));
 }
 
 template<typename Scalar>

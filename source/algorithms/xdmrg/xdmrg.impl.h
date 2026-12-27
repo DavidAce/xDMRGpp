@@ -282,10 +282,10 @@ void xdmrg<Scalar>::run_preprocessing() {
             fmt::print("idx {:2}: {:20.16f} {:>10.3e} {:20.16f}\n", idx, fp(evals2[idx]), fp(diffs2[idx]), fp(std::sqrt(evals2[idx])));
         }
         auto h5file = h5pp::File("../../output/spectrum.h5", h5pp::FileAccess::RENAME);
-        h5file.writeDataset(evals1, "H_evals");
-        h5file.writeDataset(diffs1, "H_diffs");
-        h5file.writeDataset(evals2, "H2_evals");
-        h5file.writeDataset(diffs2, "H2_diffs");
+        h5file.dataset("H_evals").write(evals1);
+        h5file.dataset("H_diffs").write(diffs1);
+        h5file.dataset("H2_evals").write(evals2);
+        h5file.dataset("H2_diffs").write(diffs2);
         // fmt::print("{:^8} {:<20} {:<20}\n", " ", "H¹", "H⁻¹");
         // for(long idx = 0; idx < std::min(evals1_.size(), evals1i.size()); ++idx) {
         //     fmt::print("idx {:2}: {:20.16f} {:20.16f}\n", idx, evals1_[idx], evals1i[idx]);

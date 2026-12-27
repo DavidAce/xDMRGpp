@@ -161,7 +161,7 @@ void tools::common::h5::tmp::copy_file(std::string_view src, std::string_view tg
         }
     }
     tools::log->debug("Copying file: {} -> {}", src, tgt);
-    h5pp::hdf5::copyFile(source_path, target_path, h5pp::FilePermission::REPLACE);
+    h5pp::hdf5::copyFile(source_path, target_path, h5pp::FileAccess::REPLACE);
     //    fs::copy(source_path, target_path, fs::copy_options::overwrite_existing);
 }
 

@@ -226,15 +226,15 @@ void IsingSelfDual<Scalar>::set_averages(std::vector<TableMap> all_parameters, b
 
 template<typename Scalar>
 void IsingSelfDual<Scalar>::save_hamiltonian(h5pp::File &file, std::string_view hamiltonian_table_path) const {
-    if(not file.linkExists(hamiltonian_table_path)) file.createTable(h5tb.get_h5_type(), hamiltonian_table_path, "Selfdual Ising");
-    file.appendTableRecords(h5tb.param, hamiltonian_table_path);
+    if(not file.link(hamiltonian_table_path).exists()) file.table(hamiltonian_table_path).create(h5tb.get_h5_type(), "Selfdual Ising");
+    file.table(hamiltonian_table_path).appendRecords(h5tb.param);
 }
 
 template<typename Scalar>
 void IsingSelfDual<Scalar>::load_hamiltonian(const h5pp::File &file, std::string_view model_path) {
     auto ham_table = fmt::format("{}/hamiltonian", model_path);
-    if(file.linkExists(ham_table)) {
-        h5tb.param                       = file.readTableRecords<h5tb_ising_selfdual::table>(ham_table, position);
+    if(file.link(ham_table).exists()) {
+        h5tb.param                       = file.table(ham_table).readRecords<h5tb_ising_selfdual::table>(position);
         all_mpo_parameters_have_been_set = true;
     } else
         throw except::runtime_error("could not load mpo: table [{}] does not exist", ham_table);

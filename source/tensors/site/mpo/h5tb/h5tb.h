@@ -1,9 +1,9 @@
 #pragma once
 #include "math/float.h"
-#include <h5pp/details/h5ppFstr.h>
-#include <h5pp/details/h5ppHid.h>
-#include <h5pp/details/h5ppVarr.h>
-#include <h5pp/details/h5ppVstr.h>
+#include <h5pp/h5ppFstr.h>
+#include <h5pp/h5ppHid.h>
+#include <h5pp/h5ppVarr.h>
+#include <h5pp/h5ppVstr.h>
 #include <string>
 #include <string_view>
 #include <vector>

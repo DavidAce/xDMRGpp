@@ -20,7 +20,7 @@
 #include "tools/finite/mpo.h"
 #include "tools/finite/ops.h"
 #include <array>
-#include <h5pp/details/h5ppType.h>
+#include <h5pp/h5ppType.h>
 namespace settings {
     inline constexpr bool debug_expval = false;
 }
@@ -320,7 +320,7 @@ CalcType tools::finite::measure::expectation_value(const Eigen::Tensor<Scalar, 3
         else if constexpr(std::is_same_v<std::remove_cvref_t<EnvType>, EnvVar<Scalar>>)
             mpos_shf.emplace_back(mpos[pos].get().template MPO2_as<CalcType>().shuffle(tenx::array4{2, 3, 0, 1}));
         else
-            static_assert(h5pp::type::sfinae::invalid_type_v<EnvType>);
+            static_assert(h5pp::traits::invalid_type_v<EnvType>);
     }
 
     Eigen::Tensor<CalcType, 3> mpoMpsKet = tools::common::contraction::matrix_vector_product(tenx::asScalarType<CalcType>(mpsKet), mpos_shf, envL, envR);
@@ -374,7 +374,7 @@ CalcType tools::finite::measure::expectation_value(const std::vector<std::refere
         else if constexpr(std::is_same_v<std::remove_cvref_t<EnvType>, EnvVar<Scalar>>)
             mpo = mpos[pos].get().template MPO2_as<CalcType>();
         else
-            static_assert(h5pp::type::sfinae::invalid_type_v<EnvType>);
+            static_assert(h5pp::traits::invalid_type_v<EnvType>);
 
         decltype(auto) bra = mpsBra[pos].get().template get_M_as<CalcType>();
         decltype(auto) ket = mpsKet[pos].get().template get_M_as<CalcType>();

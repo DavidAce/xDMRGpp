@@ -50,7 +50,7 @@ namespace tools::h5io {
             failseed = tools::parse::extract_digits_from_h5_filename<long>(h5_src.getFileName());
         } catch(const std::exception &exseed) { failmore += fmt::format(" | {}", exseed.what()); }
         try {
-            failconf = h5_src.readDataset<std::string>("common/config_filename");
+            failconf = h5_src.dataset("common/config_filename").read<std::string>();
         } catch(const std::exception &exconf) {
             failmore += fmt::format(" | {}", exconf.what());
             failconf += fmt::format(" | {}", h5_src.getFilePath());
@@ -216,13 +216,13 @@ namespace tools::h5io {
         for(const auto &srcKey : srcKeys) {
             auto hamiltonian_path = fmt::format("{}/{}/{}", srcKey.algo, srcKey.model, srcKey.name);
             auto key              = fmt::format("{}|{}", h5pp::fs::path(h5_src.getFilePath()).parent_path().string(), hamiltonian_path);
-            if(srcModelDb.find(key) == srcModelDb.end() and h5_src.linkExists(hamiltonian_path)) {
+            if(srcModelDb.find(key) == srcModelDb.end() and h5_src.link(hamiltonian_path).exists()) {
                 // Copy the model from the attributes in h5_src to a struct ModelId
                 srcModelDb[key]   = ModelId<H, C>();
                 auto &srcModelId  = srcModelDb[key];
                 auto &hamiltonian = srcModelId.h;
                 if constexpr(std::is_same_v<H, sdual>) {
-                    auto h5tb_hamiltonian    = h5_src.readTableRecords<h5tb_ising_selfdual::table>(hamiltonian_path, h5pp::TableSelection::FIRST);
+                    auto h5tb_hamiltonian    = h5_src.table(hamiltonian_path).readRecords<h5tb_ising_selfdual::table>(h5pp::TableSelection::FIRST);
                     hamiltonian.J_mean       = h5tb_hamiltonian.J_mean;
                     hamiltonian.J_wdth       = h5tb_hamiltonian.J_wdth;
                     hamiltonian.h_mean       = h5tb_hamiltonian.h_mean;
@@ -232,15 +232,15 @@ namespace tools::h5io {
                     hamiltonian.distribution = static_cast<std::string_view>(h5tb_hamiltonian.distribution);
                 }
                 if constexpr(std::is_same_v<H, majorana>) {
-                    auto h5tb_hamiltonian    = h5_src.readTableRecords<h5tb_ising_majorana::table>(hamiltonian_path, h5pp::TableSelection::FIRST);
+                    auto h5tb_hamiltonian    = h5_src.table(hamiltonian_path).readRecords<h5tb_ising_majorana::table>(h5pp::TableSelection::FIRST);
                     hamiltonian.g            = h5tb_hamiltonian.g;
                     hamiltonian.delta        = h5tb_hamiltonian.delta;
                     hamiltonian.distribution = static_cast<std::string_view>(h5tb_hamiltonian.distribution);
                 }
                 if constexpr(std::is_same_v<H, lbit>) {
-                    auto  h5tb_hamiltonian = h5_src.readTableRecords<h5tb_lbit::table>(hamiltonian_path, h5pp::TableSelection::FIRST);
+                    auto  h5tb_hamiltonian = h5_src.table(hamiltonian_path).readRecords<h5tb_lbit::table>(h5pp::TableSelection::FIRST);
                     auto  circuit_path     = fmt::format("{}/{}/unitary_circuit", srcKey.algo, srcKey.model);
-                    auto  h5tb_circuit     = h5_src.readTableRecords<qm::lbit::UnitaryGateParameters>(circuit_path, h5pp::TableSelection::LAST);
+                    auto  h5tb_circuit     = h5_src.table(circuit_path).readRecords<qm::lbit::UnitaryGateParameters>(h5pp::TableSelection::LAST);
                     auto &circuit          = srcModelId.c;
 
                     hamiltonian.J1_mean      = h5tb_hamiltonian.J1_mean;
@@ -254,23 +254,23 @@ namespace tools::h5io {
                     hamiltonian.distribution = static_cast<std::string_view>(h5tb_hamiltonian.distribution);
 
                     auto path_circuit = fmt::format("{}/{}/unitary_circuit", srcKey.algo, srcKey.model);
-                    circuit.u_depth   = h5tb_circuit.layer + 1; // h5_src.readAttribute<size_t>(path_circuit, "u_depth");
-                    circuit.u_fmix    = h5tb_circuit.f;         // h5_src.readAttribute<double>(path_circuit, "u_fmix");
-                    circuit.u_lambda  = h5tb_circuit.l;         // h5_src.readAttribute<std::optional<double>>(path_circuit, "u_lambda");
-                    circuit.u_wkind   = h5tb_circuit.wkind;     // circuit.u_wkind = h5_src.readAttribute<LbitCircuitGateWeightKind>(path_circuit, "u_wkind");
-                    circuit.u_mkind   = h5tb_circuit.mkind;     // circuit.u_mkind = h5_src.readAttribute<LbitCircuitGateMatrixKind>(path_circuit, "u_mkind");
+                    circuit.u_depth   = h5tb_circuit.layer + 1; // h5_src.attribute(path_circuit, "u_depth").read<size_t>();
+                    circuit.u_fmix    = h5tb_circuit.f;         // h5_src.attribute(path_circuit, "u_fmix").read<double>();
+                    circuit.u_lambda  = h5tb_circuit.l;         // h5_src.attribute(path_circuit, "u_lambda").read<std::optional<double>>();
+                    circuit.u_wkind   = h5tb_circuit.wkind; // circuit.u_wkind = h5_src.attribute(path_circuit, "u_wkind").read<LbitCircuitGateWeightKind>();
+                    circuit.u_mkind   = h5tb_circuit.mkind; // circuit.u_mkind = h5_src.attribute(path_circuit, "u_mkind").read<LbitCircuitGateMatrixKind>();
 
                     auto path_lbits = fmt::format("{}/{}/lbits", srcKey.algo, srcKey.model);
-                    if(h5_src.linkExists(path_lbits)) {
-                        auto u_bond = h5_src.readAttribute<std::optional<long>>(path_lbits, "u_bond");
+                    if(h5_src.link(path_lbits).exists()) {
+                        auto u_bond = h5_src.attribute(path_lbits, "u_bond").read<std::optional<long>>();
                         if(not u_bond.has_value()) u_bond = text::extract_value_between<long>(key, "_bond", "]");
                         if(not u_bond.has_value()) throw except::logic_error("Failed to get u_bond value from string: {}", key);
                         circuit.u_bond = u_bond.value();
                     }
                 }
-                srcModelId.model_size = h5_src.readAttribute<size_t>(hamiltonian_path, "model_size");
-                srcModelId.model_type = h5_src.readAttribute<ModelType>(hamiltonian_path, "model_type");
-                srcModelId.model_name = h5_src.readAttribute<std::string>(hamiltonian_path, "model_name");
+                srcModelId.model_size = h5_src.attribute(hamiltonian_path, "model_size").read<size_t>();
+                srcModelId.model_type = h5_src.attribute(hamiltonian_path, "model_type").read<ModelType>();
+                srcModelId.model_name = h5_src.attribute(hamiltonian_path, "model_name").read<std::string>();
                 srcModelId.algorithm  = srcKey.algo;
                 srcModelId.key        = key;
                 srcModelId.path       = hamiltonian_path;
@@ -301,38 +301,38 @@ namespace tools::h5io {
             tools::logger::log->trace("modelId path   {}", modelId.path);
             tools::logger::log->trace("modelId bpath  {}", modelId.basepath);
             tools::logger::log->trace("modelId fields {}", modelId.h.fields);
-            tgtModelDb[tgtModelPath] = h5_tgt.getTableInfo(tgtModelPath);
+            tgtModelDb[tgtModelPath] = h5_tgt.table(tgtModelPath).getInfo();
 
             auto &tgtId   = tgtModelDb[tgtModelPath];
             auto &tgtInfo = tgtModelDb[tgtModelPath].info;
 
             // It doesn't make sense to copy the whole hamiltonian table here:
             // It is specific to a single realization, but here we collect the fields common to all realizations.
-            const auto &srcModelInfo    = h5_src.getTableInfo(modelId.path); // This will return a TableInfo to a an existing table in the source file
+            const auto &srcModelInfo    = h5_src.table(modelId.path).getInfo(); // This will return a TableInfo to a an existing table in the source file
             auto        modelPath       = fmt::format("{}/{}/model", modelId.basepath, modelId.algorithm); // Generate a new path for the target group
             auto        hamiltonianPath = fmt::format("{}/hamiltonian", modelPath);                        // Generate a new path for the target table
 
             // Update an entry of the hamiltonian table with the relevant fields
             tools::logger::log->trace("Copying model {}", hamiltonianPath);
-            tgtInfo = h5_tgt.createTable(modelId.h.get_h5_type(), hamiltonianPath, h5pp::format("{} Hamiltonian", modelId.algorithm));
-            h5_tgt.writeTableRecords(modelId.h, hamiltonianPath);
+            tgtInfo = h5_tgt.table(hamiltonianPath).create(modelId.h.get_h5_type(), h5pp::format("{} Hamiltonian", modelId.algorithm)).getInfo();
+            h5_tgt.table(hamiltonianPath).writeRecords(modelId.h);
 
             if constexpr(std::is_same_v<H, lbit>) {
                 auto circuitPath = fmt::format("{}/unitary_circuit", modelPath); // Generate a new path for the target table for the circuit
                 tools::logger::log->trace("Copying the unitary circuit {}", circuitPath);
 
                 // Copy the table fields that exist in the src circuit
-                h5_tgt.createTable(modelId.c.get_h5_type(), circuitPath, h5pp::format("Unitary Circuit", modelId.algorithm));
-                h5_tgt.writeTableRecords(modelId.c, circuitPath);
+                h5_tgt.table(circuitPath).create(modelId.c.get_h5_type(), h5pp::format("Unitary Circuit", modelId.algorithm));
+                h5_tgt.table(circuitPath).writeRecords(modelId.c);
             }
 
             // Update the database
             tgtId.insert(fileId.seed, 0);
 
             // Now write the same data as scalar attributes, which can be helpful sometimes
-            h5_tgt.writeAttribute(modelId.model_size, hamiltonianPath, "model_size");
-            h5_tgt.writeAttribute(modelId.model_type, hamiltonianPath, "model_type");
-            h5_tgt.writeAttribute(modelId.model_name, hamiltonianPath, "model_name");
+            h5_tgt.attribute(hamiltonianPath, "model_size").write(modelId.model_size);
+            h5_tgt.attribute(hamiltonianPath, "model_type").write(modelId.model_type);
+            h5_tgt.attribute(hamiltonianPath, "model_name").write(modelId.model_name);
         }
     }
     template void saveModel(const h5pp::File &h5_src, h5pp::File &h5_tgt, std::unordered_map<std::string, InfoId<h5pp::TableInfo>> &tgtModelDb,
@@ -348,7 +348,6 @@ namespace tools::h5io {
         std::vector<DsetKey> keys;
 
         std::string   srcParentPath = h5pp::fs::path(h5_src.getFilePath()).parent_path();
-        h5pp::Options options;
         for(auto &srcKey : srcKeys) {
             // Make sure to only collect keys for objects that we have asked for.
             if(not pathid.match(srcKey.algo, srcKey.state)) {
@@ -365,7 +364,7 @@ namespace tools::h5io {
             auto path = srcKey.create_source_path(pathid);
             auto key  = fmt::format("{}|{}", srcParentPath, path);
             if(srcDsetDb.find(key) == srcDsetDb.end()) {
-                srcDsetDb[key] = h5_src.getDatasetInfo(path);
+                srcDsetDb[key] = h5_src.dataset(path).getInfo();
                 if(srcDsetDb[key].dsetExists.value())
                     tools::logger::log->debug("Detected new source dataset {}", key);
                 else
@@ -373,18 +372,7 @@ namespace tools::h5io {
             } else {
                 auto t_read = tid::tic_scope("readDsetInfo");
 
-                auto &srcInfo = srcDsetDb[key];
-                // We reuse the struct srcDsetDb[dsetKey] for every source file,
-                // but each time have to renew the following fields
-                srcInfo.h5File     = h5_src.openFileHandle();
-                srcInfo.h5Dset     = std::nullopt;
-                srcInfo.h5Space    = std::nullopt;
-                srcInfo.dsetExists = std::nullopt;
-                srcInfo.dsetSize   = std::nullopt;
-                srcInfo.dsetDims   = std::nullopt;
-                srcInfo.dsetByte   = std::nullopt;
-                srcInfo.dsetPath   = path;
-                h5pp::scan::readDsetInfo(srcInfo, srcInfo.h5File.value(), options, h5_src.plists);
+                srcDsetDb[key] = h5_src.dataset(path).getInfo();
             }
             auto &srcInfo = srcDsetDb[key];
             if(srcInfo.dsetExists and srcInfo.dsetExists.value()) {
@@ -402,7 +390,6 @@ namespace tools::h5io {
                                       const std::vector<KeyT> &srcKeys) {
         auto              t_scope = tid::tic_scope(__FUNCTION__);
         std::vector<KeyT> keys;
-        h5pp::Options     options;
         std::string       srcParentPath = h5pp::fs::path(h5_src.getFilePath()).parent_path();
         for(auto &srcKey : srcKeys) {
             // Make sure to only collect keys for objects that we have asked for.
@@ -418,32 +405,16 @@ namespace tools::h5io {
             // auto                   path = fmt::format("{}/{}", pathid.src_path, srcKey.name);
             auto key = fmt::format("{}|{}", srcParentPath, path);
             if(srcTableDb.find(key) == srcTableDb.end()) {
-                srcTableDb[key] = h5_src.getTableInfo(path);
+                srcTableDb[key] = h5_src.table(path).getInfo();
                 if(srcTableDb[key].tableExists.value()) tools::logger::log->debug("Detected new source {}: {}", srcKey.classtag, key);
             } else {
                 auto t_read = tid::tic_scope("readTableInfo");
 
                 auto &srcInfo = srcTableDb[key];
-                // We reuse the struct srcDsetDb[key] for every source file,
-                // but each time have to renew the following fields
-
                 auto expectedType = srcInfo.h5Type;
-
-                srcInfo.h5File      = h5_src.openFileHandle();
-                srcInfo.h5Dset      = std::nullopt;
-                srcInfo.h5Type      = std::nullopt;
-                srcInfo.numRecords  = std::nullopt;
-                srcInfo.tableExists = std::nullopt;
-                srcInfo.tablePath   = path;
-                h5pp::scan::readTableInfo(srcInfo, srcInfo.h5File.value(), options, h5_src.plists);
-
-                if(srcInfo.tableExists.has_value() and srcInfo.tableExists.value() and srcInfo.h5Type.has_value()) {
-                    if(expectedType.has_value() and !h5pp::type::H5Tequal_recurse(srcInfo.h5Type.value(), expectedType.value())) {
-                        tools::logger::log->warn("Table type mismatch!");
-                        // We have a mismatch! the type of the table may have changed. We should therefore read the table info from scratch
-                        srcInfo = h5_src.getTableInfo(path); // Clear
-                    }
-                }
+                srcInfo            = h5_src.table(path).getInfo();
+                if(srcInfo.h5Type and expectedType and not h5pp::type::H5Tequal_recurse(srcInfo.h5Type.value(), expectedType.value()))
+                    tools::logger::log->warn("Table type mismatch!");
             }
 
             auto &srcInfo = srcTableDb[key];
@@ -455,8 +426,8 @@ namespace tools::h5io {
                             // We should take the last N entries in these tables.
                             // Here we first take the iter attribute on the table, and then count table records with that iter value.
                             // The matching ones should be the last.
-                            auto iter_attr       = h5_src.readAttribute<size_t>(srcInfo.tablePath.value(), "iter");
-                            auto iters           = h5_src.readTableField<std::vector<size_t>>(srcInfo.tablePath.value(), {"iter"}, h5pp::TableSelection::ALL);
+                            auto iter_attr       = h5_src.attribute(srcInfo.tablePath.value(), "iter").template read<size_t>();
+                            auto iters           = h5_src.table(srcInfo.tablePath.value()).template readField<std::vector<size_t>>("iter", h5pp::TableSelection::ALL);
                             auto count           = std::count_if(iters.begin(), iters.end(), [&iter_attr](auto iter) -> bool { return iter == iter_attr; });
                             srcKey.expected_size = safe_cast<size_t>(count);
                         }
@@ -632,9 +603,10 @@ namespace tools::h5io {
         H5T_profiling::register_table_type();
         for(const auto &t : tid::get_tree("", tid::level::normal)) {
             auto tablepath = h5pp::format(".db/prof_{}/{}", mpi::world.id, t->get_label());
-            if(not h5_tgt.linkExists(tablepath)) h5_tgt.createTable(H5T_profiling::h5_type, tablepath, "H5MBL Profiling", {100});
+            if(not h5_tgt.link(tablepath).exists())
+                h5_tgt.table(tablepath).create(H5T_profiling::h5_type, "H5MBL Profiling", h5pp::TableCreateOptions{.dimsChunk = h5pp::Dims{100}});
             H5T_profiling::item entry{t->get_time(), t->get_time_avg(), t->get_tic_count()};
-            h5_tgt.writeTableRecords(entry, tablepath, 0);
+            h5_tgt.table(tablepath).writeRecords(entry, 0);
         }
     }
 }

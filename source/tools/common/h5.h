@@ -2,7 +2,7 @@
 #include "config/enums/AlgorithmType.h"
 #include "config/enums/StorageEvent.h"
 #include "h5/storage_info.h"
-#include <h5pp/details/h5ppHid.h>
+#include <h5pp/h5ppHid.h>
 #include <map>
 #include <optional>
 #include <string>
@@ -13,7 +13,7 @@ enum class CopyPolicy;
 enum class ResumePolicy;
 enum class StoragePolicy;
 
-namespace h5pp {
+namespace h5pp::inline v2 {
     class File;
 }
 

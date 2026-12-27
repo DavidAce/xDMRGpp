@@ -3,8 +3,8 @@
 #include "mpi-logger.h"
 #include <cassert>
 #include <complex>
-#include <h5pp/details/h5ppFilesystem.h>
-#include <h5pp/details/h5ppFormat.h>
+#include <h5pp/h5ppFilesystem.h>
+#include <h5pp/h5ppFormat.h>
 #include <mpi.h>
 #include <vector>
 namespace mpi {

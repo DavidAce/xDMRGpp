@@ -60,16 +60,16 @@ std::string qm::lbit::UnitaryGateProperties::string() const {
 
 void qm::lbit::write_unitary_circuit_parameters(h5pp::File &file, std::string_view table_path, const std::vector<UnitaryGateParameters> &circuit) {
     //    if(circuit.empty()) return;
-    if(file.linkExists(table_path))
+    if(file.link(table_path).exists())
         throw except::logic_error("The random unitary circuit has already been written to file: {} | {}", file.getFilePath(), table_path);
     tools::log->info("Writing unitary circuit to [{}]", table_path);
-    file.createTable(UnitaryGateParameters::get_h5_type(), table_path, "Random Unitary Circuit");
-    file.writeTableRecords(circuit, table_path);
+    file.table(table_path).create(UnitaryGateParameters::get_h5_type(), "Random Unitary Circuit");
+    file.table(table_path).writeRecords(circuit);
 }
 
 std::vector<qm::lbit::UnitaryGateParameters> qm::lbit::read_unitary_circuit_parameters(const h5pp::File &file, std::string_view table_path) {
     tools::log->info("Loading unitary circuit from table: [{}]", table_path);
-    return file.readTableRecords<std::vector<UnitaryGateParameters>>(table_path, h5pp::TableSelection::ALL);
+    return file.table(table_path).readRecords<std::vector<UnitaryGateParameters>>(h5pp::TableSelection::ALL);
 }
 std::vector<std::vector<qm::Gate>> qm::lbit::read_unitary_2site_gate_layers(const h5pp::File &file, std::string_view table_path) {
     return get_unitary_2site_gate_layers(read_unitary_circuit_parameters(file, table_path));

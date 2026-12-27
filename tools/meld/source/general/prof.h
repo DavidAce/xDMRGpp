@@ -1,6 +1,6 @@
 #pragma once
 #include "meld-io/id.h"
-#include <h5pp/details/h5ppHid.h>
+#include <h5pp/h5ppHid.h>
 #include <memory>
 #include <vector>
 namespace tools::prof {

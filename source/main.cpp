@@ -18,7 +18,7 @@ void clean_up() {
     if(fs::exists(settings::storage::tmp::hdf5_temp_path)) {
         try {
             tools::log->info("Cleaning up temporary file: [{}]", settings::storage::tmp::hdf5_temp_path);
-            h5pp::hdf5::moveFile(settings::storage::tmp::hdf5_temp_path, settings::storage::tmp::hdf5_final_path, h5pp::FilePermission::REPLACE);
+            h5pp::hdf5::moveFile(settings::storage::tmp::hdf5_temp_path, settings::storage::tmp::hdf5_final_path, h5pp::FileAccess::REPLACE);
         } catch(const std::exception &err) { tools::log->info("Cleaning not needed: {}", err.what()); }
     }
     H5garbage_collect();

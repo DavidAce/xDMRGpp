@@ -11,11 +11,11 @@ namespace svd::internal {
         if(svd_save == save::NONE) return;
         auto directory  = h5pp::fs::path(settings::storage::output_filepath).parent_path().string();
         auto filepath   = fmt::format("{}/svd-save-{}.h5", directory, settings::input::seed);
-        auto file       = h5pp::File(filepath, h5pp::FilePermission::READWRITE);
+        auto file       = h5pp::File(filepath, h5pp::FileAccess::READWRITE);
         auto group_num  = 0;
         auto group_name = fmt::format("svd_{}", group_num);
         if(svd_save == save::ALL)
-            while(file.linkExists(group_name)) group_name = fmt::format("svd_{}", ++group_num);
+            while(file.link(group_name).exists()) group_name = fmt::format("svd_{}", ++group_num);
         if(svd_save == save::LAST) group_name = "svd-last";
         if(svd_save == save::FAIL) group_name = "svd-fail";
         std::string sfx;
@@ -26,28 +26,32 @@ namespace svd::internal {
         if(std::is_same_v<Scalar, cx64>) sfx = "cx64";
         if(std::is_same_v<Scalar, cx128>) sfx = "cx128";
 
-        if(A.size() > 0) file.writeDataset(A, fmt::format("{}/A_{}", group_name, sfx), H5D_layout_t::H5D_CHUNKED);
-        if(U.size() > 0) file.writeDataset(U, fmt::format("{}/U_{}", group_name, sfx), H5D_layout_t::H5D_CHUNKED);
-        if(S.size() > 0) file.writeDataset(S, fmt::format("{}/S_{}", group_name, sfx), H5D_layout_t::H5D_CHUNKED);
-        if(VT.size() > 0) file.writeDataset(VT, fmt::format("{}/VT_{}", group_name, sfx), H5D_layout_t::H5D_CHUNKED);
+        if(A.size() > 0)
+            file.dataset(fmt::format("{}/A_{}", group_name, sfx)).create(A, h5pp::DatasetCreateOptions{.h5Layout = H5D_layout_t::H5D_CHUNKED}).write(A);
+        if(U.size() > 0)
+            file.dataset(fmt::format("{}/U_{}", group_name, sfx)).create(U, h5pp::DatasetCreateOptions{.h5Layout = H5D_layout_t::H5D_CHUNKED}).write(U);
+        if(S.size() > 0)
+            file.dataset(fmt::format("{}/S_{}", group_name, sfx)).create(S, h5pp::DatasetCreateOptions{.h5Layout = H5D_layout_t::H5D_CHUNKED}).write(S);
+        if(VT.size() > 0)
+            file.dataset(fmt::format("{}/VT_{}", group_name, sfx)).create(VT, h5pp::DatasetCreateOptions{.h5Layout = H5D_layout_t::H5D_CHUNKED}).write(VT);
 
-        file.writeAttribute(settings::input::seed, group_name, "seed");
-        file.writeAttribute(rank_max, group_name, "rank_max");
-        file.writeAttribute(enum2sv(svd_lib), group_name, "svd_lib");
-        file.writeAttribute(enum2sv(svd_rtn), group_name, "svd_rtn");
-        file.writeAttribute(truncation_lim, group_name, "truncation_lim");
-        file.writeAttribute(switchsize_gejsv, group_name, "switchsize_gejsv");
-        file.writeAttribute(switchsize_gesvd, group_name, "switchsize_gesvd");
-        file.writeAttribute(switchsize_gesdd, group_name, "switchsize_gesdd");
-        file.writeAttribute(info, group_name, "info");
-        file.writeAttribute(truncation_error, group_name, "truncation_error");
+        file.attribute(group_name, "seed").write(settings::input::seed);
+        file.attribute(group_name, "rank_max").write(rank_max);
+        file.attribute(group_name, "svd_lib").write(enum2sv(svd_lib));
+        file.attribute(group_name, "svd_rtn").write(enum2sv(svd_rtn));
+        file.attribute(group_name, "truncation_lim").write(truncation_lim);
+        file.attribute(group_name, "switchsize_gejsv").write(switchsize_gejsv);
+        file.attribute(group_name, "switchsize_gesvd").write(switchsize_gesvd);
+        file.attribute(group_name, "switchsize_gesdd").write(switchsize_gesdd);
+        file.attribute(group_name, "info").write(info);
+        file.attribute(group_name, "truncation_error").write(truncation_error);
 
         if(svd_lib == svd::lib::lapack) {
-            file.writeAttribute(std::string(::config::blas::backend_name()), group_name, "blas_backend");
-            file.writeAttribute(::config::blas::description(), group_name, "blas_backend_description");
+            file.attribute(group_name, "blas_backend").write(std::string(::config::blas::backend_name()));
+            file.attribute(group_name, "blas_backend_description").write(::config::blas::description());
         } else if(svd_lib == svd::lib::eigen) {
             auto eigen_version = fmt::format("{}.{}.{}", EIGEN_WORLD_VERSION, EIGEN_MAJOR_VERSION, EIGEN_MINOR_VERSION);
-            file.writeAttribute(eigen_version, group_name, "Eigen Version");
+            file.attribute(group_name, "Eigen Version").write(eigen_version);
         }
     }
 }

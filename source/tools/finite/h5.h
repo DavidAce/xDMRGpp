@@ -19,11 +19,11 @@ enum class StoragePolicy;
 enum class CopyPolicy;
 enum class AlgorithmType;
 struct StorageInfo;
-namespace h5pp {
+namespace h5pp::inline v2 {
     class File;
-    namespace hid {
-        class h5t;
-    }
+}
+namespace h5pp::hid {
+    class h5t;
 }
 namespace tools::common::h5 {
     namespace save {
