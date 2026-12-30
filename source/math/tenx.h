@@ -13,7 +13,10 @@
 #include "tenx/span.h"
 #include "tenx/threads.h"
 #include <array>
+#include <cmath>
 #include <complex>
+#include <limits>
+#include <numbers>
 #include <Eigen/Core>
 #include <unsupported/Eigen/CXX11/Tensor>
 #include <vector>
@@ -578,25 +581,50 @@ namespace tenx {
         return isPositive(vector);
     }
 
-    template<typename Derived, typename... Args>
-    [[nodiscard]] bool isReal(const Eigen::EigenBase<Derived> &obj, Args &&...args) {
-        using Scalar     = typename Derived::Scalar;
-        using RealScalar = Eigen::NumTraits<Scalar>::Real;
-        if constexpr(sfinae::is_std_complex_v<Scalar> and std::is_arithmetic_v<RealScalar>) {
-            return obj.derived().imag().isZero(std::forward<Args>(args)...);
+    template<typename Derived>
+    [[nodiscard]] bool isReal(const Eigen::EigenBase<Derived> &obj) {
+        using Scalar = typename Derived::Scalar;
+        if constexpr(sfinae::is_std_complex_v<Scalar>) {
+            return (obj.derived().array().imag() == RealScalar<Scalar>{0}).all();
         } else {
             return true;
         }
     }
 
-    template<typename T, typename... Args>
-    [[nodiscard]] bool isReal(const Eigen::TensorBase<T, Eigen::ReadOnlyAccessors> &expr, Args &&...args) {
-        auto tensor      = tenx::asEval(expr);
-        using Scalar     = typename decltype(tensor)::Scalar;
-        using RealScalar = Eigen::NumTraits<Scalar>::Real;
-        if constexpr(sfinae::is_std_complex_v<Scalar> and std::is_arithmetic_v<RealScalar>) {
-            auto vector = Eigen::Map<const Eigen::Matrix<Scalar, Eigen::Dynamic, 1>>(tensor.data(), tensor.size());
-            return vector.imag().isZero(std::forward<Args>(args)...);
+    template<typename T>
+    [[nodiscard]] bool isReal(const Eigen::TensorBase<T, Eigen::ReadOnlyAccessors> &expr) {
+        using Scalar = std::remove_cv_t<typename Eigen::internal::traits<T>::Scalar>;
+        if constexpr(sfinae::is_std_complex_v<Scalar>) {
+            const auto tensor = tenx::asEval(expr);
+            return isReal(Eigen::Map<const VectorType<Scalar>>(tensor.data(), tensor.size()));
+        } else {
+            return true;
+        }
+    }
+
+    // Relative to the largest real component. Only use this for data expected to be real.
+    template<typename Derived>
+    [[nodiscard]] bool isApproxReal(const Eigen::EigenBase<Derived> &obj, RealScalar<typename Derived::Scalar> relative_tolerance) {
+        using Scalar = typename Derived::Scalar;
+        if constexpr(sfinae::is_std_complex_v<Scalar>) {
+            const auto &values = obj.derived();
+            if(values.size() == 0) return true;
+            if(relative_tolerance == 0) return isReal(obj);
+            const auto max_imag = values.array().imag().abs().template maxCoeff<Eigen::PropagateNaN>();
+            if(max_imag == 0) return true;
+            const auto max_real = values.array().real().abs().template maxCoeff<Eigen::PropagateNaN>();
+            return std::isfinite(max_real) && max_imag <= relative_tolerance * max_real;
+        } else {
+            return true;
+        }
+    }
+
+    template<typename T>
+    [[nodiscard]] bool isApproxReal(const Eigen::TensorBase<T, Eigen::ReadOnlyAccessors> &expr, RealScalar<typename Eigen::internal::traits<T>::Scalar> relative_tolerance) {
+        using Scalar = std::remove_cv_t<typename Eigen::internal::traits<T>::Scalar>;
+        if constexpr(sfinae::is_std_complex_v<Scalar>) {
+            const auto tensor = tenx::asEval(expr);
+            return isApproxReal(Eigen::Map<const VectorType<Scalar>>(tensor.data(), tensor.size()), relative_tolerance);
         } else {
             return true;
         }
@@ -643,47 +671,67 @@ namespace tenx {
         return hasNaN(vector);
     }
 
+    // Rotate each column to minimize its imaginary norm. Slack is measured in units of machine epsilon.
+    // Return the angles for add_phase().
     template<typename Derived>
-    [[nodiscard]] auto subtract_phase(Eigen::MatrixBase<Derived> &v) {
+    [[nodiscard]] auto subtract_phase(Eigen::MatrixBase<Derived> &v, long slack = 1) {
+        if(slack < 0) throw std::invalid_argument("Phase slack must be nonnegative");
         using Scalar = typename Derived::Scalar;
-        std::vector<double> angles;
-        if constexpr(std::is_same<Scalar, std::complex<double>>::value) {
-            for(int i = 0; i < v.cols(); i++) {
-                if(v.col(i)(0).imag() == 0.0) {
-                    angles.emplace_back(0.0);
-                    continue;
+        using R = RealScalar<Scalar>;
+        std::vector<R> angles;
+        if constexpr(sfinae::is_std_complex_v<Scalar>) {
+            angles.resize(static_cast<size_t>(v.cols()), R{0});
+            if(v.rows() == 0) return angles;
+            const R tolerance = static_cast<R>(slack) * std::numeric_limits<R>::epsilon();
+            for(Eigen::Index i = 0; i < v.cols(); ++i) {
+                auto column = v.col(i);
+                // Scale before squaring to avoid overflow and underflow in v^T v.
+                const auto magnitudes = column.real().cwiseAbs().cwiseMax(column.imag().cwiseAbs());
+                const R scale = magnitudes.template maxCoeff<Eigen::PropagateNaN>();
+                if(scale == R{0} || !std::isfinite(scale)) continue;
+                const auto scaled = column.unaryExpr([scale](Scalar z) { return z / scale; });
+                const Scalar sum = scaled.array().square().sum();
+                // A near-zero v^T v leaves the minimizing angle numerically indeterminate.
+                if(std::abs(sum) <= tolerance * scaled.squaredNorm()) continue;
+
+                R &angle = angles[static_cast<size_t>(i)];
+                if(sum.imag() == R{0} && sum.real() < R{0}) {
+                    angle = std::numbers::pi_v<R> / R{2};
+                    column *= Scalar{0, -1};
+                } else {
+                    angle = std::arg(sum) / R{2};
+                    if(angle != R{0}) column *= std::polar(R{1}, -angle);
                 }
-                angles.emplace_back(std::arg(v.col(i)(0)));
-                Scalar inv_phase      = Scalar(0.0, -1.0) * angles.back();
-                Scalar exp_inv_phase  = std::exp(inv_phase);
-                v.col(i)             *= exp_inv_phase;
-                v.col(i)              = (v.col(i).array().imag().cwiseAbs() > 1e-15).select(v.col(i), v.col(i).real().template cast<Scalar>());
             }
         }
         return angles;
     }
 
     template<typename Scalar, auto rank>
-    [[nodiscard]] auto subtract_phase(Eigen::Tensor<Scalar, rank> &tensor) {
+    [[nodiscard]] auto subtract_phase(Eigen::Tensor<Scalar, rank> &tensor, long slack = 1) {
         auto map = Eigen::Map<Eigen::Matrix<Scalar, Eigen::Dynamic, 1>>(tensor.data(), tensor.size());
-        return subtract_phase(map);
+        return subtract_phase(map, slack);
     }
 
-    template<typename Derived>
-    void add_phase(Eigen::MatrixBase<Derived> &v, std::vector<double> &angles) {
+    template<typename Derived, typename R>
+    void add_phase(Eigen::MatrixBase<Derived> &v, const std::vector<R> &angles) {
         using Scalar = typename Derived::Scalar;
-        if constexpr(std::is_same<Scalar, std::complex<double>>::value) {
-            if(v.cols() != angles.size()) { throw std::runtime_error("Mismatch in columns and angles supplied"); }
-            for(int i = 0; i < v.cols(); i++) {
-                Scalar exp_phase  = std::exp(Scalar(0.0, 1.0) * angles[i]);
-                v.col(i)         *= exp_phase;
-                v.col(i)          = (v.col(i).array().imag().cwiseAbs() > 1e-15).select(v.col(i), v.col(i).real());
+        if constexpr(sfinae::is_std_complex_v<Scalar>) {
+            if(angles.size() != static_cast<size_t>(v.cols())) throw std::runtime_error("Mismatch in columns and angles supplied");
+            for(Eigen::Index i = 0; i < v.cols(); ++i) {
+                using Real = RealScalar<Scalar>;
+                const auto angle = static_cast<Real>(angles[static_cast<size_t>(i)]);
+                if(angle == std::numbers::pi_v<Real> / Real{2}) {
+                    v.col(i) *= Scalar{0, 1};
+                } else if(angle != Real{0}) {
+                    v.col(i) *= std::polar(Real{1}, angle);
+                }
             }
         }
     }
 
-    template<typename Scalar, auto rank>
-    void add_phase(Eigen::Tensor<Scalar, rank> &tensor, std::vector<double> &angles) {
+    template<typename Scalar, auto rank, typename R>
+    void add_phase(Eigen::Tensor<Scalar, rank> &tensor, const std::vector<R> &angles) {
         auto map = Eigen::Map<Eigen::Matrix<Scalar, Eigen::Dynamic, 1>>(tensor.data(), tensor.size());
         add_phase(map, angles);
     }
