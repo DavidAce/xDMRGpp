@@ -68,7 +68,6 @@ class EnvBase {
         env_new->position       = this->position;
         env_new->side           = this->side;
         env_new->tag            = this->tag;
-        env_new->is_real_cached = this->is_real_cached;
         env_new->has_nan_cached = this->has_nan_cached;
         env_new->unique_id_mps  = this->unique_id_mps;
         env_new->unique_id_mpo  = this->unique_id_mpo;

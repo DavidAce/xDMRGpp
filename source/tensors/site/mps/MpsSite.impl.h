@@ -69,17 +69,15 @@ Eigen::DSizes<long, 3> MpsSite<Scalar>::dimensions() const {
 
 template<typename Scalar>
 bool MpsSite<Scalar>::is_real() const {
-    if constexpr(std::is_floating_point_v<Scalar>)
-        return true;
-    else {
-        if constexpr(settings::debug) {
-            return tenx::isReal(get_M_bare()) and tenx::isReal(get_L());
-        } else {
-            if(is_real_cached.has_value()) return is_real_cached.value();
-            is_real_cached = tenx::isReal(get_M_bare()) and tenx::isReal(get_L());
-            return is_real_cached.value();
-        }
+    if constexpr(!sfinae::is_std_complex_v<Scalar>) return true;
+    if constexpr(!settings::debug) {
+        if(is_real_cached.has_value()) return is_real_cached.value();
     }
+    const auto tol = settings::numeric::imag_tolerance<RealScalar>();
+    const bool real = tenx::isApproxReal(get_M_bare(), tol) && tenx::isApproxReal(get_L(), tol) &&
+                      (!isCenter() || tenx::isApproxReal(get_LC(), tol));
+    if constexpr(!settings::debug) is_real_cached = real;
+    return real;
 }
 template<typename Scalar>
 bool MpsSite<Scalar>::has_nan() const {
@@ -129,9 +127,7 @@ MpsSite<Scalar>::RealScalar MpsSite<Scalar>::get_norm_error() const {
 template<typename Scalar>
 bool MpsSite<Scalar>::is_normalized(RealScalar tol) const {
     if(!std::isfinite(tol)) {
-        static constexpr auto eps   = std::numeric_limits<RealScalar>::epsilon();
-        const auto            slack = settings ::precision::max_norm_slack;
-        tol                         = eps * static_cast<RealScalar>(slack);
+        tol = settings::numeric::norm_tolerance<RealScalar>();
     }
     return get_norm_error() < tol;
 }

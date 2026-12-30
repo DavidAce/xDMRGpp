@@ -1,5 +1,6 @@
 #pragma once
 #include "config/debug.h"
+#include "config/settings.h"
 #include "debug/exceptions.h"
 #include "EnvBase.h"
 #include "general/sfinae.h"
@@ -285,13 +286,17 @@ void EnvBase<Scalar>::assert_unique_id(const EnvBase &env, const MpsSite<Scalar>
 template<typename Scalar>
 bool EnvBase<Scalar>::is_real() const {
     assert_block();
-    if constexpr(settings::debug) {
-        return tenx::isReal(std::as_const(blkx2)->hi()) and tenx::isReal(std::as_const(blkx2)->lo());
-    } else {
+    if constexpr(!sfinae::is_std_complex_v<Scalar>) return true;
+    if constexpr(!settings::debug) {
         if(is_real_cached.has_value()) return is_real_cached.value();
-        is_real_cached = tenx::isReal(std::as_const(blkx2)->hi()) and tenx::isReal(std::as_const(blkx2)->lo());
-        return is_real_cached.value();
     }
+    // The low part is a correction to the same block. Compare hi + lo without materializing a tensor.
+    const auto &block = std::as_const(*blkx2);
+    const Eigen::Map<const tenx::VectorType<Scalar>> hi(block.hi().data(), block.hi().size());
+    const Eigen::Map<const tenx::VectorType<Scalar>> lo(block.lo().data(), block.lo().size());
+    const bool real = tenx::isApproxReal(hi + lo, settings::numeric::imag_tolerance<RealScalar>());
+    if constexpr(!settings::debug) is_real_cached = real;
+    return real;
 }
 
 template<typename Scalar>
@@ -448,7 +453,7 @@ template<typename Scalar>
 template<typename T>
 Eigen::Tensor<T, 3> EnvBase<Scalar>::get_expansion_term(const Eigen::Tensor<Scalar, 3> &mps_tensor, const MpoSite<Scalar> &mpo) const {
     if constexpr(sfinae::is_std_complex_v<T> and sfinae::is_std_complex_v<Scalar>) {
-        if(is_real() and tenx::isReal(mps_tensor) and mpo.is_real()) {
+        if(is_real() and tenx::isApproxReal(mps_tensor, settings::numeric::imag_tolerance<RealScalar>()) and mpo.is_real()) {
             using RealT = typename T::value_type;
             return get_expansion_term<RealT>(mps_tensor, mpo).template cast<T>();
         }

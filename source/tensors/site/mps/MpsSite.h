@@ -80,7 +80,7 @@ class MpsSite {
         truncation_error_last = other.truncation_error_last;
         label                 = other.label;
         norm_error_cached     = std::nullopt;
-        is_real_cached        = other.is_real_cached;
+        is_real_cached        = std::nullopt;
         has_nan_cached        = other.has_nan_cached;
         unique_id             = std::nullopt;
         MC                    = std::nullopt;
@@ -104,7 +104,7 @@ class MpsSite {
         truncation_error_last = other.truncation_error_last;
         label                 = other.label;
         norm_error_cached     = std::nullopt;
-        is_real_cached        = other.is_real_cached;
+        is_real_cached        = std::nullopt;
         has_nan_cached        = other.has_nan_cached;
         unique_id             = std::nullopt;
         MC                    = std::nullopt;
