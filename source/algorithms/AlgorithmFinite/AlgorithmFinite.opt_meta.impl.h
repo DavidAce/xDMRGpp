@@ -80,7 +80,6 @@ typename AlgorithmFinite<Scalar>::OptMeta AlgorithmFinite<Scalar>::get_opt_meta(
     m1.optSolver = m1.problem_size <= settings::solvers::eig::max_size ? OptSolver::EIG : OptSolver::EIGS;
     m1.label     = enum2sv(m1.optAlgo);
 
-    if(has_any_flags(m1.optType, OptType::FP80, OptType::CX80, OptType::FP128, OptType::CX128)) m1.eigs_lib = "EIGSMPO";
     m1.validate();
     return m1;
 }

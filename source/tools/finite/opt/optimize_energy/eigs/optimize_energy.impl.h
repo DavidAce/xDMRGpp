@@ -1,4 +1,5 @@
 #pragma once
+#include "../../launch_eigsolver.h"
 #include "config/enums/OptAlgo.h"
 #include "config/enums/OptExit.h"
 #include "config/enums/OptRitz.h"
@@ -46,81 +47,88 @@ void preconditioner_jacobi(void *x, int *ldx, void *y, int *ldy, int *blockSize,
 template<typename CalcType, typename Scalar>
 std::vector<opt_mps<Scalar>> optimize_energy_eigs_executor(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial_mps, const OptMeta &meta) {
     if(meta.optAlgo != OptAlgo::DMRG)
-        throw except::runtime_error("eigs_energy_executor: Expected OptCost [{}] | Got [{}]", enum2sv(OptAlgo::DMRG), enum2sv(meta.optAlgo));
+        throw except::runtime_error("eigs_energy_executor: Expected OptAlgo [{}] | Got [{}]", enum2sv(OptAlgo::DMRG), enum2sv(meta.optAlgo));
 
-    eig::Ritz ritz = eig::stringToRitz(enum2sv(meta.optRitz));
-    tools::log->trace("Defining Hamiltonian matrix-vector product");
-    tools::log->trace("Defining eigenvalue solver");
-    eig::solver solver;
-
-    const auto          &mpo = tensors.get_model().get_mpo_active();
-    const auto          &env = tensors.get_edges().get_ene_active();
-    MatVecMPOS<CalcType> hamiltonian(mpo, env);
-    hamiltonian.factorization = eig::Factorization::LU; // H is not definite, so we can't use LLT or LDLT
-
-    // https://www.cs.wm.edu/~andreas/software/doc/appendix.html#c.primme_params.eps
-    solver.config.tol                   = meta.eigs_abstol.value_or(settings::solvers::eig::abstol_min);
-    solver.config.compute_eigvecs       = eig::Vecs::ON;
-    solver.config.lib                   = eig::Lib::PRIMME;
-    solver.config.primme_method         = eig::stringToMethod(meta.primme_method);
-    solver.config.maxIter               = meta.eigs_iter_max.value_or(settings::solvers::eig::iter_max);
-    solver.config.maxTime               = 2 * 60 * 60;
-    solver.config.maxNev                = meta.eigs_nev.value_or(1);
-    solver.config.maxNcv                = meta.eigs_ncv.value_or(settings::solvers::eig::ncv_min); // arpack needs ncv ~512. Primme seems happy with 4-32.
-    solver.config.primme_minRestartSize = meta.primme_minRestartSize;
-    solver.config.primme_maxBlockSize   = meta.primme_maxBlockSize;
-    solver.config.primme_locking        = true;
-    solver.config.loglevel              = 2;
-
-    Eigen::Tensor<CalcType, 3> init;
-    init = initial_mps.template get_tensor_as<CalcType>();
-    if constexpr(std::is_same_v<CalcType, RealScalar<CalcType>>) {
-        if(ritz == eig::Ritz::SR) ritz = eig::Ritz::SA;
-        if(ritz == eig::Ritz::LR) ritz = eig::Ritz::LA;
+    auto lib = meta.eigs_lib.empty() ? eig::Lib::GRIT : eig::StringToLib(meta.eigs_lib);
+    if(lib == eig::Lib::GRIT) {
+        std::vector<opt_mps<Scalar>> results;
+        internal::launch_grit_energy<CalcType>(tensors, initial_mps, meta, results);
+        return results;
     }
-    solver.config.ritz = ritz;
-    solver.config.initial_guess.push_back({init.data(), 0});
-    tools::log->trace("Finding energy eigenstate {}", enum2sv(meta.optRitz));
+    if(lib != eig::Lib::PRIMME) throw except::logic_error("Energy optimization does not support {}", eig::LibToString(lib));
+    if constexpr(sfinae::is_single_prec_v<CalcType> or sfinae::is_double_prec_v<CalcType>) {
+        eig::Ritz ritz = eig::stringToRitz(enum2sv(meta.optRitz));
+        tools::log->trace("Defining Hamiltonian matrix-vector product");
+        tools::log->trace("Defining eigenvalue solver");
+        eig::solver solver;
 
-    if(meta.optRitz == OptRitz::SM) {
-        // This is used to find excited eigenstates of H
-        if(meta.problem_size <= settings::solvers::eig::max_size_shift_invert) {
-            hamiltonian.factorization           = eig::Factorization::LU;
-            solver.config.ritz                  = eig::Ritz::primme_largest_abs;
-            solver.config.sigma                 = cx64(meta.eigv_target.value_or(0.0), 0.0);
-            solver.config.primme_projection     = "primme_proj_default";
-            solver.config.primme_locking        = false;
-            solver.config.primme_preconditioner = preconditioner_jacobi<Scalar>;
-            solver.config.primme_preconditioner = preconditioner_jacobi<Scalar>;
-            solver.config.jcbMaxBlockSize       = meta.problem_size;
-        } else {
-            tools::log->debug("eigs_energy_executor: ignoring OptAlgo::SHIFTINV: "
-                              "problem size {} > settings::solvers::eig::max_size_shift_invert ({})",
-                              meta.problem_size, settings::solvers::eig::max_size_shift_invert);
-            // The problem size is too big. Just find the eigenstate closest to zero
-            // Remember: since the Hamiltonian is expected to be shifted, the target energy is near zero.
-            solver.config.ritz                  = eig::Ritz::primme_closest_abs;
-            solver.config.primme_projection     = "primme_proj_refined";
-            solver.config.primme_targetShifts   = {meta.eigv_target.value_or(0.0)};
-            solver.config.primme_preconditioner = preconditioner_jacobi<Scalar>;
-            solver.config.jcbMaxBlockSize       = meta.eigs_jcbMaxBlockSize.value_or(1);
+        const auto          &mpo = tensors.get_model().get_mpo_active();
+        const auto          &env = tensors.get_edges().get_ene_active();
+        MatVecMPOS<CalcType> hamiltonian(mpo, env);
+        hamiltonian.factorization = eig::Factorization::LU; // H is not definite, so we can't use LLT or LDLT
+
+        // https://www.cs.wm.edu/~andreas/software/doc/appendix.html#c.primme_params.eps
+        solver.config.tol                   = meta.eigs_abstol.value_or(settings::solvers::eig::abstol_min);
+        solver.config.compute_eigvecs       = eig::Vecs::ON;
+        solver.config.lib                   = eig::Lib::PRIMME;
+        solver.config.primme_method         = eig::stringToMethod(meta.primme_method);
+        solver.config.maxIter               = meta.eigs_iter_max.value_or(settings::solvers::eig::iter_max);
+        solver.config.maxTime               = 2 * 60 * 60;
+        solver.config.maxNev                = meta.eigs_nev.value_or(1);
+        solver.config.maxNcv                = meta.eigs_ncv.value_or(settings::solvers::eig::ncv_min); // arpack needs ncv ~512. Primme seems happy with 4-32.
+        solver.config.primme_minRestartSize = meta.primme_minRestartSize;
+        solver.config.primme_maxBlockSize   = meta.primme_maxBlockSize;
+        solver.config.primme_locking        = true;
+        solver.config.loglevel              = 2;
+
+        Eigen::Tensor<CalcType, 3> init;
+        init = initial_mps.template get_tensor_as<CalcType>();
+        if constexpr(std::is_same_v<CalcType, RealScalar<CalcType>>) {
+            if(ritz == eig::Ritz::SR) ritz = eig::Ritz::SA;
+            if(ritz == eig::Ritz::LR) ritz = eig::Ritz::LA;
         }
+        solver.config.ritz = ritz;
+        solver.config.initial_guess.push_back({init.data(), 0});
+        tools::log->trace("Finding energy eigenstate {}", enum2sv(meta.optRitz));
+
+        if(meta.optRitz == OptRitz::SM) {
+            // This is used to find excited eigenstates of H
+            if(meta.problem_size <= settings::solvers::eig::max_size_shift_invert) {
+                hamiltonian.factorization           = eig::Factorization::LU;
+                solver.config.ritz                  = eig::Ritz::primme_largest_abs;
+                solver.config.sigma                 = cx64(meta.eigv_target.value_or(0.0), 0.0);
+                solver.config.primme_projection     = "primme_proj_default";
+                solver.config.primme_locking        = false;
+                solver.config.primme_preconditioner = preconditioner_jacobi<Scalar>;
+                solver.config.jcbMaxBlockSize       = meta.problem_size;
+            } else {
+                tools::log->debug("eigs_energy_executor: using closest eigenvalues instead of shift-invert because "
+                                  "problem size {} > settings::solvers::eig::max_size_shift_invert ({})",
+                                  meta.problem_size, settings::solvers::eig::max_size_shift_invert);
+                // The problem size is too big. Just find the eigenstate closest to zero
+                // Remember: since the Hamiltonian is expected to be shifted, the target energy is near zero.
+                solver.config.ritz                  = eig::Ritz::primme_closest_abs;
+                solver.config.primme_projection     = "primme_proj_refined";
+                solver.config.primme_targetShifts   = {meta.eigv_target.value_or(0.0)};
+                solver.config.primme_preconditioner = preconditioner_jacobi<Scalar>;
+                solver.config.jcbMaxBlockSize       = meta.eigs_jcbMaxBlockSize.value_or(1);
+            }
+        }
+
+        solver.eigs(hamiltonian);
+
+        std::vector<opt_mps<Scalar>> results;
+        internal::extract_results<CalcType>(tensors, initial_mps, meta, solver, results, false);
+        return results;
+    } else {
+        throw except::logic_error("Energy optimization with PRIMME requires 32 or 64 bits. Requested [{}]", enum2sv(meta.optType));
     }
-
-    solver.eigs(hamiltonian);
-
-    std::vector<opt_mps<Scalar>> results;
-    internal::extract_results<CalcType>(tensors, initial_mps, meta, solver, results, false);
-    return results;
 }
 
 template<typename Scalar>
 opt_mps<Scalar> internal::optimize_energy(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial_mps, OptMeta &meta,
                                           reports::eigs_log<Scalar> &elog) {
     if(meta.optSolver == OptSolver::EIG) return optimize_energy_eig(tensors, initial_mps, meta, elog);
-    if constexpr(sfinae::is_quadruple_prec_v<Scalar> or sfinae::is_single_prec_v<Scalar>) {
-        throw except::runtime_error("optimize_energy_eigs(): not implemented for type {}", enum2sv(meta.optType));
-    }
     tools::log->debug("optimize_energy_eigs: ritz {} | type {} | algo {}", enum2sv(meta.optRitz), enum2sv(meta.optType), enum2sv(meta.optAlgo));
 
     initial_mps.validate_initial_mps();
@@ -128,8 +136,7 @@ opt_mps<Scalar> internal::optimize_energy(const TensorsFinite<Scalar> &tensors, 
     elog.eigs_add_entry(initial_mps, spdlog::level::debug);
 
     auto                         t_eigs = tid::tic_scope("eigs-ene", tid::higher);
-    std::vector<opt_mps<Scalar>> results;
-    results = optimize_energy_eigs_executor<Scalar>(tensors, initial_mps, meta);
+    auto results = optimize_energy_eigs_executor<Scalar>(tensors, initial_mps, meta);
 
     auto t_post = tid::tic_scope("post");
     if(results.empty()) {
@@ -149,6 +156,7 @@ opt_mps<Scalar> internal::optimize_energy(const TensorsFinite<Scalar> &tensors, 
         switch(meta.optRitz) {
             case OptRitz::SR: return lhs_min_energy < rhs_min_energy;
             case OptRitz::LR: return lhs_max_energy > rhs_max_energy;
+            case OptRitz::LM: return lhs_abs_energy > rhs_abs_energy;
             case OptRitz::SM: {
                 // return std::abs(lhs.get_eigs_eigval()) < std::abs(rhs.get_eigs_eigval());
                 // auto diff_energy_lhs = std::abs(lhs.get_energy() - initial_mps.get_energy());

@@ -103,42 +103,39 @@ void eigs_generalized_shift_invert_executor(eig::solver &solver, MatVecType &ham
                                             const opt_mps<Scalar> &initial_mps, std::vector<opt_mps<Scalar>> &results, const OptMeta &meta,
                                             reports::eigs_log<Scalar> &elog) {
     using CalcType = typename MatVecType::Scalar;
-    if(std::is_same_v<CalcType, cx64> and meta.optType == OptType::FP64)
-        throw except::logic_error("eigs_variance_executor error: Mixed Scalar:cx64 with OptType::FP64");
-    if(std::is_same_v<CalcType, fp64> and meta.optType == OptType::CX64)
-        throw except::logic_error("eigs_variance_executor error: Mixed Scalar:real with OptType::CX64");
-
     solver.config.primme_effective_ham_sq = &hamiltonian_squared;
     hamiltonian_squared.reset();
 
-    tools::log->trace("eigs_variance_executor: Defining the Hamiltonian-squared matrix-vector product");
+    tools::log->trace("eigs_generalized_shift_invert_executor: Preparing the H² matrix-vector product");
     const auto lib = solver.config.lib.value_or(eig::Lib::EIGSMPO);
     if(internal::launch_eigsolver_generalized_shift_invert<CalcType>(lib, tensors, initial_mps, meta, elog, results)) return;
-    switch(lib) {
-        case eig::Lib::ARPACK: throw except::logic_error("optimize_generalized_shift_invert_eigs: ARPACK is not supported");
-        case eig::Lib::EIGSMPO:
-        case eig::Lib::GRIT: throw except::runtime_error("Internal launcher dispatch failed for {}", eig::LibToString(lib));
-        default: break;
+    if constexpr(sfinae::is_single_prec_v<CalcType> or sfinae::is_double_prec_v<CalcType>) {
+        switch(lib) {
+            case eig::Lib::ARPACK: throw except::logic_error("optimize_generalized_shift_invert_eigs: ARPACK is not supported");
+            case eig::Lib::EIGSMPO:
+            case eig::Lib::GRIT: throw except::runtime_error("Internal launcher dispatch failed for {}", eig::LibToString(lib));
+            default: break;
+        }
+
+        if(lib == eig::Lib::PRIMME) {
+            if(solver.config.sigma and solver.config.sigma.value() != 0.0 and tensors.model->has_compressed_mpo_squared())
+                throw except::logic_error(
+                    "optimize_generalized_shift_invert_eigs: sigma shift is not supported: subtract the sigma/L at the global mpo level instead");
+        }
+
+        tools::log->debug(
+            "eigs_generalized_shift_invert_executor: Solving [Hx=λH²x] {} {} | mmin {} mmax {} | shifts {} | maxIter {} | tol {:.2e} | size {} = {} | jcb {}",
+            eig::RitzToString(solver.config.ritz), eig::MethodToString(solver.config.primme_method), solver.config.primme_minRestartSize,
+            solver.config.primme_maxBlockSize, solver.config.primme_targetShifts, solver.config.maxIter.value(), solver.config.tol.value(),
+            hamiltonian_squared.get_shape_mps(), hamiltonian_squared.rows(), solver.config.jcbMaxBlockSize);
+
+        auto init = gsi::get_initial_guess_mps<CalcType>(initial_mps, results, solver.config.maxNev.value()); // Init holds the data in memory for this scope
+        for(auto &i : init) solver.config.initial_guess.push_back({i.mps.data(), i.idx});
+        solver.eigs(hamiltonian_squared);
+        internal::extract_results<CalcType>(tensors, initial_mps, meta, solver, results, false);
+    } else {
+        throw except::logic_error("Generalized shift-invert with {} requires 32 or 64 bits. Requested [{}]", eig::LibToString(solver.config.lib.value()), enum2sv(meta.optType));
     }
-
-    if(solver.config.lib == eig::Lib::ARPACK) {
-        throw except::logic_error("optimize_generalized_shift_invert_eigs: ARPACK is not supported");
-    } else if(solver.config.lib == eig::Lib::PRIMME) {
-        if(solver.config.sigma and solver.config.sigma.value() != 0.0 and tensors.model->has_compressed_mpo_squared())
-            throw except::logic_error(
-                "optimize_generalized_shift_invert_eigs: sigma shift is not supported: subtract the sigma/L at the global mpo level instead");
-    }
-
-    tools::log->debug(
-        "eigs_generalized_shift_invert_executor: Solving [Hx=λH²x] {} {} | mmin {} mmax {} | shifts {} | maxIter {} | tol {:.2e} | size {} = {} | jcb {}",
-        eig::RitzToString(solver.config.ritz), eig::MethodToString(solver.config.primme_method), solver.config.primme_minRestartSize,
-        solver.config.primme_maxBlockSize, solver.config.primme_targetShifts, solver.config.maxIter.value(), solver.config.tol.value(),
-        hamiltonian_squared.get_shape_mps(), hamiltonian_squared.rows(), solver.config.jcbMaxBlockSize);
-
-    auto init = gsi::get_initial_guess_mps<CalcType>(initial_mps, results, solver.config.maxNev.value()); // Init holds the data in memory for this scope
-    for(auto &i : init) solver.config.initial_guess.push_back({i.mps.data(), i.idx});
-    solver.eigs(hamiltonian_squared);
-    internal::extract_results<CalcType>(tensors, initial_mps, meta, solver, results, false);
 }
 
 template<typename CalcType, typename Scalar>
@@ -153,7 +150,7 @@ void eigs_manager_generalized_shift_invert(const TensorsFinite<Scalar> &tensors,
     cfg.maxNev                 = meta.eigs_nev.value_or(1);
     cfg.maxNcv                 = meta.eigs_ncv.value_or(settings::solvers::eig::ncv_min);
     cfg.maxTime                = meta.eigs_time_max.value_or(2 * 60 * 60); // Two hours default
-    cfg.lib                    = meta.eigs_lib.empty() ? eig::Lib::PRIMME : eig::StringToLib(meta.eigs_lib);
+    cfg.lib                    = meta.eigs_lib.empty() ? eig::Lib::GRIT : eig::StringToLib(meta.eigs_lib);
     cfg.primme_minRestartSize  = meta.primme_minRestartSize;
     cfg.primme_maxBlockSize    = meta.primme_maxBlockSize;
     cfg.primme_locking         = 0;

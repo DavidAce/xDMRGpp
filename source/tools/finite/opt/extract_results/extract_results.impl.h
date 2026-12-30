@@ -207,8 +207,8 @@ namespace tools::finite::opt::internal {
 
             res.set_length(initial.get_length());
             res.set_time(result.time());
-            res.set_time_mv(solver.status.time_matvecs_total.get_time() + inner_solver.result.time_matvecs);
-            res.set_time_pc(solver.status.time_precond_total.get_time());
+            res.set_time_mv(result.time_matvecs() + result.time_matvecs_inner() + inner_solver.result.time_matvecs);
+            res.set_time_pc(result.time_preconditioner_apply_total());
             res.set_op(safe_cast<size_t>(num_op));
             res.set_mv(safe_cast<size_t>(result.num_matvecs_total() + inner_solver.result.matvecs));
             res.set_pc(safe_cast<size_t>(result.num_precond_total()));
@@ -238,9 +238,9 @@ namespace tools::finite::opt::internal {
 template<typename CalcType, typename Scalar>
 void tools::finite::opt::internal::extract_results(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial, const OptMeta &opt_meta,
                                                    const grit::Result<CalcType> &result, const grit::standard::gdplusk<CalcType> &solver,
-                                                   const MatVecMPOS<CalcType> &hamiltonian_squared, std::vector<opt_mps<Scalar>> &results) {
-    extract_grit_result(tensors, initial, opt_meta, result, solver, hamiltonian_squared, results, hamiltonian_squared.num_op,
-                        hamiltonian_squared.get_iterativeLinearSolverConfig());
+                                                   const MatVecMPOS<CalcType> &hamiltonian, std::vector<opt_mps<Scalar>> &results) {
+    extract_grit_result(tensors, initial, opt_meta, result, solver, hamiltonian, results, hamiltonian.num_op,
+                        hamiltonian.get_iterativeLinearSolverConfig());
 }
 
 template<typename CalcType, typename Scalar>

@@ -17,8 +17,7 @@
 
 namespace tools::finite::opt::internal {
 
-    template<typename CalcType>
-    grit::Ritz get_grit_ritz(OptRitz ritz) {
+    inline grit::Ritz get_grit_ritz(OptRitz ritz) {
         switch(ritz) {
             case OptRitz::SR: return grit::Ritz::SR;
             case OptRitz::LR: return grit::Ritz::LR;
@@ -47,24 +46,6 @@ namespace tools::finite::opt::internal {
         }
     }
 
-    inline Eigen::Index get_grit_valid_ncv(Eigen::Index size, Eigen::Index nev, Eigen::Index ncv, Eigen::Index &block_size) {
-        if(size < 1) throw except::runtime_error("GRIT eigensolver got empty operator");
-        nev        = std::clamp<Eigen::Index>(nev, 1, size);
-        block_size = std::clamp<Eigen::Index>(block_size, 1, size);
-        ncv        = std::clamp<Eigen::Index>(std::max({ncv, nev, block_size}), 1, size);
-
-        if(ncv % block_size == 0) return ncv;
-
-        auto ncv_floor = ncv - ncv % block_size;
-        if(ncv_floor >= nev and ncv_floor >= block_size) return ncv_floor;
-
-        auto ncv_ceil = ((std::max(nev, block_size) + block_size - 1) / block_size) * block_size;
-        if(ncv_ceil <= size) return ncv_ceil;
-
-        block_size = 1;
-        return std::clamp<Eigen::Index>(std::max(ncv, nev), 1, size);
-    }
-
     template<typename CalcType>
     void transform_grit_result_to_original_basis(grit::Result<CalcType> &result, const std::array<Eigen::Index, 3> &shape_tilde,
                                                  const Eigen::Matrix<CalcType, Eigen::Dynamic, Eigen::Dynamic> &TL,
@@ -81,11 +62,100 @@ namespace tools::finite::opt::internal {
         transform_grit_result_to_original_basis(result, bc.shape_tilde, TLc, TRc);
     }
 
+    template<typename CalcType>
+    auto make_grit_operator(MatVecMPOS<CalcType> &hamiltonian, const OptMeta &meta, grit::ResidualCorrectionType rct) {
+        using RealScalar = tools::finite::opt::RealScalar<CalcType>;
+        auto jcb = meta.eigs_jcbMaxBlockSize.value_or(0);
+        if(jcb > 0) {
+            auto preconditioner = eig::StringToPreconditioner(meta.eigs_preconditioner_type.value_or("JACOBI"));
+            assert_valid_grit_preconditioner(rct, preconditioner);
+            hamiltonian.preconditioner = preconditioner;
+            hamiltonian.set_jcbMaxBlockSize(jcb);
+            hamiltonian.set_jcbOverlapSize(meta.eigs_jcbOverlapSize.value_or(settings::solvers::eig::jcb_overlap_size));
+            hamiltonian.set_jcbNumPasses(1);
+        }
+
+        auto op = grit::matvec<CalcType>(
+            hamiltonian.get_size(),
+            [&hamiltonian](const Eigen::Ref<const typename grit::Matvec<CalcType>::MatrixType> &X) { return hamiltonian.MultAX(X); });
+
+        if(jcb > 0) {
+            op.set_preconditioner_update([&hamiltonian](RealScalar) { hamiltonian.CalcPc(); });
+            op.set_preconditioner_apply([&hamiltonian](const Eigen::Ref<const typename grit::Matvec<CalcType>::VectorType> &x,
+                                                       Eigen::Ref<typename grit::Matvec<CalcType>::VectorType>              y,
+                                                       RealScalar) { hamiltonian.MultPc(x.data(), y.data()); });
+        }
+
+        return op;
+    }
+
+    template<typename CalcType, typename Scalar>
+    void configure_grit_standard(grit::standard::gdplusk<CalcType> &solver, const opt_mps<Scalar> &initial_guess, const OptMeta &meta,
+                                 const MatVecMPOS<CalcType> &hamiltonian, std::string_view equation) {
+        using RealScalar = tools::finite::opt::RealScalar<CalcType>;
+
+        auto nev        = meta.eigs_nev.value_or(settings::solvers::eig::nev_min);
+        auto block_size = meta.eigs_blk.value_or(settings::solvers::eig::blk_min);
+        auto ncv        = meta.eigs_ncv.value_or(settings::solvers::eig::ncv_min);
+        auto size       = safe_cast<Eigen::Index>(initial_guess.get_tensor().size());
+        nev             = std::clamp<Eigen::Index>(nev, 1, size);
+        ncv             = get_grit_valid_ncv(size, nev, ncv, block_size);
+        auto tol        = meta.eigs_abstol.has_value() ? static_cast<RealScalar>(meta.eigs_abstol.value()) : std::numeric_limits<RealScalar>::epsilon() * 10000;
+        tol             = std::max(tol, std::numeric_limits<RealScalar>::epsilon());
+        auto ritz       = get_grit_ritz(meta.optRitz);
+        auto jcb        = meta.eigs_jcbMaxBlockSize.value_or(0);
+
+        solver.set_initial_guess(initial_guess.template get_tensor_as_matrix<CalcType>());
+        solver.config.nev                          = nev;
+        solver.config.ncv                          = ncv;
+        solver.config.block_size                   = block_size;
+        solver.config.abstol                       = tol;
+        solver.config.reltol                       = meta.eigs_reltol.has_value() ? static_cast<RealScalar>(meta.eigs_reltol.value()) : RealScalar{0};
+        solver.config.max_iters                    = meta.eigs_iter_max.value_or(settings::solvers::eig::iter_min);
+        solver.config.max_matvecs                  = -1;
+        solver.config.ritz                         = ritz;
+        solver.config.use_refined_rayleigh_ritz    = true;
+        solver.config.use_rescaled_rnorm_tolerance = true;
+        solver.config.use_adaptive_inner_tolerance = true;
+        solver.config.use_rayleigh_quotients_instead_of_evals = true;
+        solver.config.use_krylov_schur_gdplusk_restart        = true;
+        solver.config.maxRetainBlocks                         = std::max<Eigen::Index>(1, 3 * ncv / (8 * block_size));
+        solver.config.log_level                               = spdlog::level::info;
+
+        tools::log->debug("configure_grit_standard: Solving [{}] GRIT {} | maxIter {} | tol {:.2e} reltol {:.2e} | nev {} ncv {} blk {} | "
+                          "size {} | mps {} | jcb {}",
+                          equation, grit::enum2sv(ritz), solver.config.max_iters, solver.config.abstol, solver.config.reltol, solver.config.nev, solver.config.ncv,
+                          solver.config.block_size, hamiltonian.rows(), hamiltonian.get_shape_mps(), jcb);
+    }
+
+    template<typename CalcType, typename Scalar>
+    void launch_grit_energy(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial_mps, const OptMeta &meta,
+                            std::vector<opt_mps<Scalar>> &results) {
+        auto        t_grit      = tid::tic_scope("grit-energy");
+        const auto &mpos        = tensors.get_model().get_mpo_active();
+        const auto &enve        = tensors.get_edges().get_ene_active();
+        auto        hamiltonian = MatVecMPOS<CalcType>(mpos, enve);
+        hamiltonian.factorization = eig::Factorization::LU; // H need not be positive definite
+
+        // Without a preconditioner, use the uncorrected residual. With Jacobi, cheap Olsen avoids the
+        // stagnation observed with automatic residual correction on the energy problem.
+        auto rct = get_grit_residual_correction(meta.eigs_residual_correction_type.value_or("CHEAP_OLSEN"));
+        if(meta.eigs_jcbMaxBlockSize.value_or(0) <= 0) rct = grit::ResidualCorrectionType::NONE;
+        auto op = make_grit_operator(hamiltonian, meta, rct);
+        grit::standard::gdplusk<CalcType> solver(op);
+        solver.tag = "energy";
+        solver.config.residual_correction_type = rct;
+        configure_grit_standard(solver, initial_mps, meta, hamiltonian, "Hx=λx");
+        solver.run();
+
+        auto result = solver.get_result();
+        extract_results<CalcType>(tensors, initial_mps, meta, result, solver, hamiltonian, results);
+    }
+
     template<typename CalcType, typename Scalar>
     void launch_grit_folded_spectrum(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial_mps, const OptMeta &meta,
                                      [[maybe_unused]] reports::eigs_log<Scalar> &elog, std::vector<opt_mps<Scalar>> &results) {
         using RealScalar = tools::finite::opt::RealScalar<CalcType>;
-        using GritSolver = grit::standard::gdplusk<CalcType>;
 
         auto t_grit = tid::tic_scope("grit-folded-spectrum");
         auto sites  = initial_mps.get_sites();
@@ -101,65 +171,13 @@ namespace tools::finite::opt::internal {
         auto hamiltonian_squared          = MatVecMPOS<CalcType>(mpos, bc.get_envv_pair());
         hamiltonian_squared.factorization = eig::Factorization::LLT;
 
-        auto nev        = meta.eigs_nev.value_or(settings::solvers::eig::nev_min);
-        auto block_size = meta.eigs_blk.value_or(settings::solvers::eig::blk_min);
-        auto ncv        = meta.eigs_ncv.value_or(settings::solvers::eig::ncv_min);
-        auto size       = safe_cast<Eigen::Index>(initial_mps.get_tensor().size());
-        nev             = std::clamp<Eigen::Index>(nev, 1, size);
-        ncv             = get_grit_valid_ncv(size, nev, ncv, block_size);
-        auto tol        = meta.eigs_abstol.has_value() ? static_cast<RealScalar>(meta.eigs_abstol.value()) : std::numeric_limits<RealScalar>::epsilon() * 10000;
-        auto ritz       = get_grit_ritz<CalcType>(meta.optRitz);
-        auto rct        = get_grit_residual_correction(meta.eigs_residual_correction_type.value_or("AUTO"));
-        auto jcb        = meta.eigs_jcbMaxBlockSize.value_or(0);
-
-        if(jcb > 0) {
-            auto preconditioner = eig::StringToPreconditioner(meta.eigs_preconditioner_type.value_or("JACOBI"));
-            assert_valid_grit_preconditioner(rct, preconditioner);
-            hamiltonian_squared.preconditioner = preconditioner;
-            hamiltonian_squared.set_jcbMaxBlockSize(jcb);
-            hamiltonian_squared.set_jcbOverlapSize(meta.eigs_jcbOverlapSize.value_or(settings::solvers::eig::jcb_overlap_size));
-            hamiltonian_squared.set_jcbNumPasses(1);
-        }
-
-        auto op = grit::matvec<CalcType>(
-            hamiltonian_squared.get_size(),
-            [&hamiltonian_squared](const Eigen::Ref<const typename grit::Matvec<CalcType>::MatrixType> &X) { return hamiltonian_squared.MultAX(X); });
-
-        if(jcb > 0) {
-            op.set_preconditioner_update([&hamiltonian_squared](RealScalar) { hamiltonian_squared.CalcPc(); });
-            op.set_preconditioner_apply([&hamiltonian_squared](const Eigen::Ref<const typename grit::Matvec<CalcType>::VectorType> &x,
-                                                               Eigen::Ref<typename grit::Matvec<CalcType>::VectorType>              y,
-                                                               RealScalar) { hamiltonian_squared.MultPc(x.data(), y.data()); });
-        }
-
-        GritSolver solver(op);
-        solver.set_initial_guess(bc.initial_guess.template get_tensor_as_matrix<CalcType>());
-        solver.config.nev                          = nev;
-        solver.config.ncv                          = ncv;
-        solver.config.block_size                   = block_size;
-        solver.config.abstol                       = tol;
-        solver.config.reltol                       = meta.eigs_reltol.has_value() ? static_cast<RealScalar>(meta.eigs_reltol.value()) : RealScalar{0};
-        solver.config.max_iters                    = meta.eigs_iter_max.value_or(settings::solvers::eig::iter_min);
-        solver.config.max_matvecs                  = -1;
-        solver.config.ritz                         = ritz;
-        solver.config.use_refined_rayleigh_ritz    = true;
-        solver.config.use_rescaled_rnorm_tolerance = true;
-        solver.config.use_adaptive_inner_tolerance = true;
-        solver.config.use_rayleigh_quotients_instead_of_evals = true;
-        solver.config.use_krylov_schur_gdplusk_restart        = true;
-        solver.config.maxRetainBlocks                         = std::max<Eigen::Index>(1, 3 * ncv / (8 * block_size));
-        solver.config.max_ritz_residual_history               = 1;
-        solver.config.max_extra_ritz_history                  = 1;
-        solver.config.residual_correction_type                = rct;
-        solver.config.log_level                               = spdlog::level::info;
-        solver.status.initVal                                 = static_cast<RealScalar>(initial_mps.get_energy());
-        solver.tag                                            = "folded";
-
-        tools::log->debug("launch_grit_folded_spectrum: Solving [H²x=λx] GRIT {} | maxIter {} | tol {:.2e} reltol {:.2e} | nev {} ncv {} blk {} | "
-                          "size {} | mps {} | jcb {}",
-                          grit::enum2sv(ritz), solver.config.max_iters, solver.config.abstol, solver.config.reltol, solver.config.nev, solver.config.ncv,
-                          solver.config.block_size, hamiltonian_squared.rows(), hamiltonian_squared.get_shape_mps(), jcb);
-
+        auto rct = get_grit_residual_correction(meta.eigs_residual_correction_type.value_or("AUTO"));
+        if(meta.eigs_jcbMaxBlockSize.value_or(0) <= 0) rct = grit::ResidualCorrectionType::NONE;
+        auto op = make_grit_operator(hamiltonian_squared, meta, rct);
+        grit::standard::gdplusk<CalcType> solver(op);
+        solver.tag = "folded";
+        solver.config.residual_correction_type = rct;
+        configure_grit_standard(solver, bc.initial_guess, meta, hamiltonian_squared, "H²x=λx");
         solver.run();
 
         auto result = solver.get_result();
@@ -201,7 +219,8 @@ namespace tools::finite::opt::internal {
         nev             = std::clamp<Eigen::Index>(nev, 1, size);
         ncv             = get_grit_valid_ncv(size, nev, ncv, block_size);
         auto tol        = meta.eigs_abstol.has_value() ? static_cast<RealScalar>(meta.eigs_abstol.value()) : std::numeric_limits<RealScalar>::epsilon() * 10000;
-        auto ritz       = get_grit_ritz<CalcType>(meta.optRitz);
+        tol             = std::max(tol, std::numeric_limits<RealScalar>::epsilon());
+        auto ritz       = get_grit_ritz(meta.optRitz);
         auto rct        = get_grit_residual_correction(meta.eigs_residual_correction_type.value_or("AUTO"));
         auto jcb        = meta.eigs_jcbMaxBlockSize.value_or(0);
 
@@ -245,11 +264,8 @@ namespace tools::finite::opt::internal {
         solver.config.use_rayleigh_quotients_instead_of_evals = true;
         solver.config.use_krylov_schur_gdplusk_restart        = true;
         solver.config.maxRetainBlocks                         = std::max<Eigen::Index>(1, 3 * ncv / (8 * block_size));
-        solver.config.max_ritz_residual_history               = 1;
-        solver.config.max_extra_ritz_history                  = 1;
         solver.config.residual_correction_type                = rct;
         solver.config.log_level                               = spdlog::level::trace;
-        solver.status.initVal                                 = static_cast<RealScalar>(initial_mps.get_energy());
         solver.tag                                            = "gsi";
 
         // --ritz=LM

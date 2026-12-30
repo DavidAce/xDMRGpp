@@ -184,7 +184,7 @@ namespace folded_spectrum {
 // [[nodiscard]] opt_mps<Scalar> tools::finite::opt::internal::optimize_lanczos_h1h2(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial,
 //                                                                                   [[maybe_unused]] OptMeta &meta, reports::eigs_log<Scalar> &elog) {
 //     using namespace internal;
-//     using namespace settings::precision;
+//     using namespace settings::numeric;
 //     initial.validate_initial_mps();
 //     elog.eigs_add_entry(initial, spdlog::level::debug);
 //
@@ -234,41 +234,45 @@ void eigs_executor_folded_spectrum(eig::solver &solver, MatVecType &hamiltonian_
     tools::log->trace("eigs_folded_spectrum_executor: Defining the Hamiltonian-squared matrix-vector product");
     if(!solver.config.lib.has_value()) throw except::runtime_error("lib has not been set");
     if(internal::launch_eigsolver_folded_spectrum<CalcType>(solver.config.lib.value(), tensors, initial_mps, meta, elog, results)) return;
-    switch(solver.config.lib.value()) {
-        case eig::Lib::ARPACK: {
-            if(tensors.model->has_compressed_mpo_squared()) throw std::runtime_error("optimize_folded_spectrum_eigs with ARPACK requires non-compressed MPO²");
-            if(not solver.config.ritz) solver.config.ritz = eig::Ritz::SM;
-            if(not solver.config.sigma)
-                solver.config.sigma =
-                    folded_spectrum::get_largest_eigenvalue_hamiltonian_squared<CalcType>(tensors) + RealScalar<CalcType>(1); // Add one to shift enough
-            break;
+    if constexpr(sfinae::is_single_prec_v<CalcType> or sfinae::is_double_prec_v<CalcType>) {
+        switch(solver.config.lib.value()) {
+            case eig::Lib::ARPACK: {
+                if(tensors.model->has_compressed_mpo_squared()) throw std::runtime_error("optimize_folded_spectrum_eigs with ARPACK requires non-compressed MPO²");
+                if(not solver.config.ritz) solver.config.ritz = eig::Ritz::SM;
+                if(not solver.config.sigma)
+                    solver.config.sigma =
+                        folded_spectrum::get_largest_eigenvalue_hamiltonian_squared<CalcType>(tensors) + RealScalar<CalcType>(1); // Add one to shift enough
+                break;
+            }
+            case eig::Lib::PRIMME: {
+                solver.config.primme_effective_ham_sq = &hamiltonian_squared;
+                if(not solver.config.ritz) solver.config.ritz = eig::Ritz::SM;
+                if(solver.config.sigma and solver.config.sigma.value() != 0.0 and tensors.model->has_compressed_mpo_squared())
+                    throw except::logic_error("optimize_folded_spectrum_eigs with PRIMME with sigma requires non-compressed MPO²");
+                break;
+            }
+            case eig::Lib::SPECTRA: {
+                if(not solver.config.ritz) solver.config.ritz = eig::Ritz::SM;
+                break;
+            }
+            case eig::Lib::EIGSMPO:
+            case eig::Lib::GRIT: throw except::runtime_error("Internal launcher dispatch failed for {}", eig::LibToString(solver.config.lib.value()));
         }
-        case eig::Lib::PRIMME: {
-            solver.config.primme_effective_ham_sq = &hamiltonian_squared;
-            if(not solver.config.ritz) solver.config.ritz = eig::Ritz::SM;
-            if(solver.config.sigma and solver.config.sigma.value() != 0.0 and tensors.model->has_compressed_mpo_squared())
-                throw except::logic_error("optimize_folded_spectrum_eigs with PRIMME with sigma requires non-compressed MPO²");
-            break;
-        }
-        case eig::Lib::SPECTRA: {
-            if(not solver.config.ritz) solver.config.ritz = eig::Ritz::SM;
-            break;
-        }
-        case eig::Lib::EIGSMPO:
-        case eig::Lib::GRIT: throw except::runtime_error("Internal launcher dispatch failed for {}", eig::LibToString(solver.config.lib.value()));
+
+        tools::log->debug("eigs_folded_spectrum_executor: Solving [H²x=λx] {} {} | sigma {} | shifts {} | maxIter {} | tol {:.2e} | nev {} ncv {} | size {} | "
+                          "mps {} | jcb {}",
+                          eig::LibToString(solver.config.lib), eig::RitzToString(solver.config.ritz), solver.config.sigma, solver.config.primme_targetShifts,
+                          solver.config.maxIter.value(), solver.config.tol.value(), solver.config.maxNev.value(), solver.config.maxNcv.value(),
+                          hamiltonian_squared.rows(), hamiltonian_squared.get_shape_mps(), solver.config.jcbMaxBlockSize);
+
+        auto init = folded_spectrum::get_initial_guess_mps<CalcType>(initial_mps, results,
+                                                                     solver.config.maxNev.value()); // Init holds the data in memory for this scope
+        for(auto &i : init) solver.config.initial_guess.push_back({i.mps.data(), i.idx});
+        solver.eigs(hamiltonian_squared);
+        internal::extract_results<CalcType>(tensors, initial_mps, meta, solver, results, false);
+    } else {
+        throw except::logic_error("Folded spectrum with {} requires 32 or 64 bits. Requested [{}]", eig::LibToString(solver.config.lib.value()), enum2sv(meta.optType));
     }
-
-    tools::log->debug("eigs_folded_spectrum_executor: Solving [H²x=λx] {} {} | sigma {} | shifts {} | maxIter {} | tol {:.2e} | nev {} ncv {} | size {} | "
-                      "mps {} | jcb {}",
-                      eig::LibToString(solver.config.lib), eig::RitzToString(solver.config.ritz), solver.config.sigma, solver.config.primme_targetShifts,
-                      solver.config.maxIter.value(), solver.config.tol.value(), solver.config.maxNev.value(), solver.config.maxNcv.value(),
-                      hamiltonian_squared.rows(), hamiltonian_squared.get_shape_mps(), solver.config.jcbMaxBlockSize);
-
-    auto init = folded_spectrum::get_initial_guess_mps<CalcType>(initial_mps, results,
-                                                                 solver.config.maxNev.value()); // Init holds the data in memory for this scope
-    for(auto &i : init) solver.config.initial_guess.push_back({i.mps.data(), i.idx});
-    solver.eigs(hamiltonian_squared);
-    internal::extract_results<CalcType>(tensors, initial_mps, meta, solver, results, false);
 }
 
 template<typename CalcType, typename Scalar>
@@ -287,7 +291,7 @@ void eigs_manager_folded_spectrum(const TensorsFinite<Scalar> &tensors, const op
     cfg.primme_maxBlockSize   = meta.primme_maxBlockSize;
     cfg.primme_locking        = 0;
 
-    cfg.lib            = meta.eigs_lib.empty() ? eig::Lib::EIGSMPO : eig::StringToLib(meta.eigs_lib);
+    cfg.lib            = meta.eigs_lib.empty() ? eig::Lib::GRIT : eig::StringToLib(meta.eigs_lib);
     cfg.primme_method  = eig::stringToMethod(meta.primme_method);
     cfg.tag           += meta.label;
     switch(meta.optRitz) {
