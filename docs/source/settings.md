@@ -3,7 +3,7 @@
 Simulation settings are read from a configuration file. In ordinary use this is a `.cfg` file passed with `--config`, for example:
 
 ```bash
-./xDMRG++ --config input/default.cfg
+./xDMRG++ --config input/default_finite.cfg
 ```
 
 The corresponding variables are defined in the namespace `settings` in `source/config/settings.h`, and the sections below are generated from those source comments through Doxygen and Breathe. The page is therefore both a user reference and a direct view of the documented configuration interface in the code.
@@ -17,15 +17,15 @@ Each setting is written as
 For example, the declaration
 
 ```c++
-namespace settings::precision {
-    inline double svd_truncation_min = 1e-12;
+namespace settings::numeric {
+    inline long max_imag_slack = 32l;
 }
 ```
 
 can be overridden from a configuration file with
 
 ```text
-solvers::svd::truncation_min = 1e-12   // Optional comment
+numeric::max_imag_slack = 32   // Optional comment
 ```
 
 Example configuration files are provided under `input/`. They are usually the quickest way to discover which settings matter for a particular algorithm.
@@ -125,7 +125,7 @@ The output file path, storage policy, compression settings, and resume behavior 
 ## Precision Settings
 
 ```{eval-rst}
-.. doxygennamespace:: settings::precision
+.. doxygennamespace:: settings::numeric
    :project: DMRG++
    :path: config/settings.h
 ```

@@ -2,7 +2,7 @@
 
 ## Input Configuration File
 
-Simulation parameters are read from a text configuration file. A convenient starting point is `input/default.cfg`, and additional examples are provided under `input/`. These files select the algorithm, model, system size, numerical thresholds, output settings, and related run parameters.
+Simulation parameters are read from a text configuration file. With no arguments, xDMRG++ loads `input/default_finite.cfg` and runs fDMRG followed by xDMRG. The experimental `input/default_infinite.cfg` selects iDMRG followed by iTEBD. The infinite run currently stops during MPO initialization. These files select the algorithm, model, system size, numerical thresholds, output settings, and related run parameters.
 
 `xDMRG++` reads a custom configuration file from the command line. A typical invocation is:
 
@@ -13,14 +13,14 @@ Simulation parameters are read from a text configuration file. A convenient star
 When using a preset build, the full command usually looks more like:
 
 ```bash
-./build/release-cmake-flexiblas-native/xDMRG++ --config input/default.cfg
+./build/release-cmake-flexiblas-native/xDMRG++ --config input/default_finite.cfg
 ```
 
 The full list of configuration namespaces and variables is documented under [Settings](settings.md).
 
 ## Output Data File
 
-Simulation results are written to an [HDF5](https://en.wikipedia.org/wiki/Hierarchical_Data_Format) file. The output path is set in the input configuration, and by default it is `output/output.h5`.
+Simulation results are written to an [HDF5](https://en.wikipedia.org/wiki/Hierarchical_Data_Format) file. The output path is set in the input configuration, and the finite default appends the seed to `output/finite.h5`.
 
 The contents of the file depend on the active storage policy. A typical output file may include:
 
