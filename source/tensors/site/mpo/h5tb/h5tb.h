@@ -10,11 +10,8 @@
 
 template<typename h5tb_derived_t>
 class h5tb_base {
-    protected:
-    inline static h5pp::hid::h5t h5_type;
-
     public:
-    virtual void                        register_table_type() const = 0;
+    virtual h5pp::hid::h5t              create_table_type() const = 0;
     [[nodiscard]] const h5pp::hid::h5t &get_h5_type() const;
     [[nodiscard]] virtual std::string   fmt_value(std::string_view p) const = 0;
     void                                print_parameter_names() const noexcept;
@@ -37,7 +34,7 @@ class h5tb_ising_selfdual : public h5tb_base<h5tb_ising_selfdual> {
     };
 
     table                                                           param;
-    void                                                            register_table_type() const;
+    h5pp::hid::h5t                                                  create_table_type() const;
     [[nodiscard]] std::string                                       fmt_value(std::string_view p) const;
     [[nodiscard]] static constexpr std::array<std::string_view, 10> get_parameter_names() noexcept;
 };
@@ -53,7 +50,7 @@ class h5tb_ising_majorana : public h5tb_base<h5tb_ising_majorana> {
         h5pp::fstr_t<16> distribution; /*!< The random distribution of J_rand and h_rand. Choose between lognormal, normal or uniform */
     };
     table                                                          param;
-    void                                                           register_table_type() const;
+    h5pp::hid::h5t                                                 create_table_type() const;
     [[nodiscard]] std::string                                      fmt_value(std::string_view p) const;
     [[nodiscard]] static constexpr std::array<std::string_view, 6> get_parameter_names() noexcept;
 };
@@ -67,7 +64,7 @@ class h5tb_xxz : public h5tb_base<h5tb_xxz> {
         h5pp::fstr_t<16> distribution; /*!< The random distribution of J_rand and h_rand. Choose between lognormal, normal or uniform */
     };
     table                                                          param;
-    void                                                           register_table_type() const;
+    h5pp::hid::h5t                                                 create_table_type() const;
     [[nodiscard]] std::string                                      fmt_value(std::string_view p) const;
     [[nodiscard]] static constexpr std::array<std::string_view, 6> get_parameter_names() noexcept;
 };
@@ -85,7 +82,7 @@ class h5tb_ising_tf_rf : public h5tb_base<h5tb_ising_tf_rf> {
         h5pp::fstr_t<16> distribution; /*!< The random distribution of h_rand. Choose between lognormal, normal or uniform */
     };
     table                                                          param;
-    void                                                           register_table_type() const;
+    h5pp::hid::h5t                                                 create_table_type() const;
     [[nodiscard]] std::string                                      fmt_value(std::string_view p) const;
     [[nodiscard]] static constexpr std::array<std::string_view, 8> get_parameter_names() noexcept;
 };
@@ -111,7 +108,7 @@ class h5tb_lbit : public h5tb_base<h5tb_lbit> {
     };
 
     table                                                           param;
-    void                                                            register_table_type() const;
+    h5pp::hid::h5t                                                  create_table_type() const;
     [[nodiscard]] std::string                                       fmt_value(std::string_view p) const;
     [[nodiscard]] static constexpr std::array<std::string_view, 14> get_parameter_names() noexcept;
 };

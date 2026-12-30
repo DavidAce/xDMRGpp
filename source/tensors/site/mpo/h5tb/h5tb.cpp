@@ -7,7 +7,7 @@
 
 template<typename h5tb_derived_t>
 const h5pp::hid::h5t &h5tb_base<h5tb_derived_t>::get_h5_type() const {
-    register_table_type();
+    static const auto h5_type = create_table_type();
     return h5_type;
 }
 
@@ -39,10 +39,8 @@ template class h5tb_base<h5tb_xxz>;
  *
  */
 
-void h5tb_ising_selfdual::register_table_type() const {
-    if(h5_type.valid()) return;
-
-    h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
+h5pp::hid::h5t h5tb_ising_selfdual::create_table_type() const {
+    h5pp::hid::h5t h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
     H5Tinsert(h5_type, "J_mean", HOFFSET(table, J_mean), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "J_wdth", HOFFSET(table, J_wdth), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "J_rand", HOFFSET(table, J_rand), H5T_NATIVE_DOUBLE);
@@ -53,6 +51,7 @@ void h5tb_ising_selfdual::register_table_type() const {
     H5Tinsert(h5_type, "delta", HOFFSET(table, delta), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "spin_dim", HOFFSET(table, spin_dim), H5T_NATIVE_LONG);
     H5Tinsert(h5_type, "distribution", HOFFSET(table, distribution), decltype(table::distribution)::get_h5type());
+    return h5_type;
 }
 
 std::string h5tb_ising_selfdual::fmt_value(std::string_view p) const {
@@ -83,16 +82,15 @@ constexpr std::array<std::string_view, 10> h5tb_ising_selfdual::get_parameter_na
  *
  */
 
-void h5tb_ising_majorana::register_table_type() const {
-    if(h5_type.valid()) return;
-
-    h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
+h5pp::hid::h5t h5tb_ising_majorana::create_table_type() const {
+    h5pp::hid::h5t h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
     H5Tinsert(h5_type, "g", HOFFSET(table, g), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "delta", HOFFSET(table, delta), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "J_rand", HOFFSET(table, J_rand), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "h_rand", HOFFSET(table, h_rand), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "spin_dim", HOFFSET(table, spin_dim), H5T_NATIVE_LONG);
     H5Tinsert(h5_type, "distribution", HOFFSET(table, distribution), decltype(table::distribution)::get_h5type());
+    return h5_type;
 }
 
 std::string h5tb_ising_majorana::fmt_value(std::string_view p) const {
@@ -119,14 +117,13 @@ constexpr std::array<std::string_view, 6> h5tb_ising_majorana::get_parameter_nam
  *
  */
 
-void h5tb_xxz::register_table_type() const {
-    if(h5_type.valid()) return;
-
-    h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
+h5pp::hid::h5t h5tb_xxz::create_table_type() const {
+    h5pp::hid::h5t h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
     H5Tinsert(h5_type, "delta", HOFFSET(table, delta), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "h_rand", HOFFSET(table, h_rand), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "spin_dim", HOFFSET(table, spin_dim), H5T_NATIVE_LONG);
     H5Tinsert(h5_type, "distribution", HOFFSET(table, distribution), decltype(table::distribution)::get_h5type());
+    return h5_type;
 }
 
 std::string h5tb_xxz::fmt_value(std::string_view p) const {
@@ -150,10 +147,8 @@ constexpr std::array<std::string_view, 6> h5tb_xxz::get_parameter_names() noexce
  *
  */
 
-void h5tb_ising_tf_rf::register_table_type() const {
-    if(h5_type.valid()) return;
-
-    h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
+h5pp::hid::h5t h5tb_ising_tf_rf::create_table_type() const {
+    h5pp::hid::h5t h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
     H5Tinsert(h5_type, "J1", HOFFSET(table, J1), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "J2", HOFFSET(table, J2), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "h_tran", HOFFSET(table, h_tran), H5T_NATIVE_DOUBLE);
@@ -162,6 +157,7 @@ void h5tb_ising_tf_rf::register_table_type() const {
     H5Tinsert(h5_type, "h_rand", HOFFSET(table, h_rand), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "spin_dim", HOFFSET(table, spin_dim), H5T_NATIVE_LONG);
     H5Tinsert(h5_type, "distribution", HOFFSET(table, distribution), decltype(table::distribution)::get_h5type());
+    return h5_type;
 }
 
 std::string h5tb_ising_tf_rf::fmt_value(std::string_view p) const {
@@ -191,9 +187,8 @@ constexpr std::array<std::string_view, 8> h5tb_ising_tf_rf::get_parameter_names(
  *
  */
 
-void h5tb_lbit::register_table_type() const {
-    if(h5_type.valid()) return;
-    h5_type                       = H5Tcreate(H5T_COMPOUND, sizeof(table));
+h5pp::hid::h5t h5tb_lbit::create_table_type() const {
+    h5pp::hid::h5t h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
     h5pp::hid::h5t h5_varr_vstr_t = h5pp::varr_t<h5pp::vstr_t>::get_h5type();
 
     H5Tinsert(h5_type, "J1_rand", HOFFSET(table, J1_rand), decltype(table::J1_rand)::get_h5type());
@@ -210,6 +205,7 @@ void h5tb_lbit::register_table_type() const {
     H5Tinsert(h5_type, "xi_Jcls", HOFFSET(table, xi_Jcls), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "spin_dim", HOFFSET(table, spin_dim), H5T_NATIVE_LONG);
     H5Tinsert(h5_type, "distribution", HOFFSET(table, distribution), decltype(table::distribution)::get_h5type());
+    return h5_type;
 }
 
 std::string h5tb_lbit::fmt_value(std::string_view p) const {
