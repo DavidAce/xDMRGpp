@@ -31,9 +31,13 @@ endif()
 
 set(DMRG_LAPACK_FORTRAN_SYMBOLS
     sgeev
+    sggev
     dgeev
+    dggev
     cgeev
+    cggev
     zgeev
+    zggev
     ssyevd
     dsyevd
     cheev
@@ -48,6 +52,12 @@ set(DMRG_LAPACK_FORTRAN_SYMBOLS
     dsyevx
     ssygvd
     dsygvd
+    chegvd
+    chegvx
+    chegv
+    zhegvd
+    zhegvx
+    zhegv
     ssygvx
     dsygvx
     sgesvd

@@ -46,6 +46,23 @@ extern "C" {
                            lapack_complex_double *work, const lapack_int *lwork, double *rwork, lapack_int *info, std::size_t jobvl_len,
                            std::size_t jobvr_len);
 
+    void DMRG_LAPACK_sggev(const char *jobvl, const char *jobvr, const lapack_int *n, float *a, const lapack_int *lda,
+                           float *b, const lapack_int *ldb, float *alphar, float *alphai, float *beta,
+                           float *vl, const lapack_int *ldvl, float *vr, const lapack_int *ldvr,
+                           float *work, const lapack_int *lwork, lapack_int *info, std::size_t jobvl_len, std::size_t jobvr_len);
+    void DMRG_LAPACK_dggev(const char *jobvl, const char *jobvr, const lapack_int *n, double *a, const lapack_int *lda,
+                           double *b, const lapack_int *ldb, double *alphar, double *alphai, double *beta,
+                           double *vl, const lapack_int *ldvl, double *vr, const lapack_int *ldvr,
+                           double *work, const lapack_int *lwork, lapack_int *info, std::size_t jobvl_len, std::size_t jobvr_len);
+    void DMRG_LAPACK_cggev(const char *jobvl, const char *jobvr, const lapack_int *n, lapack_complex_float *a, const lapack_int *lda,
+                           lapack_complex_float *b, const lapack_int *ldb, lapack_complex_float *alpha, lapack_complex_float *beta,
+                           lapack_complex_float *vl, const lapack_int *ldvl, lapack_complex_float *vr, const lapack_int *ldvr,
+                           lapack_complex_float *work, const lapack_int *lwork, float *rwork, lapack_int *info, std::size_t jobvl_len, std::size_t jobvr_len);
+    void DMRG_LAPACK_zggev(const char *jobvl, const char *jobvr, const lapack_int *n, lapack_complex_double *a, const lapack_int *lda,
+                           lapack_complex_double *b, const lapack_int *ldb, lapack_complex_double *alpha, lapack_complex_double *beta,
+                           lapack_complex_double *vl, const lapack_int *ldvl, lapack_complex_double *vr, const lapack_int *ldvr,
+                           lapack_complex_double *work, const lapack_int *lwork, double *rwork, lapack_int *info, std::size_t jobvl_len, std::size_t jobvr_len);
+
     void DMRG_LAPACK_ssyevd(const char *jobz, const char *uplo, const lapack_int *n, float *a, const lapack_int *lda, float *w, float *work,
                             const lapack_int *lwork, lapack_int *iwork, const lapack_int *liwork, lapack_int *info, std::size_t jobz_len,
                             std::size_t uplo_len);
@@ -99,6 +116,30 @@ extern "C" {
     void DMRG_LAPACK_dsygvd(const lapack_int *itype, const char *jobz, const char *uplo, const lapack_int *n, double *a, const lapack_int *lda, double *b,
                             const lapack_int *ldb, double *w, double *work, const lapack_int *lwork, lapack_int *iwork, const lapack_int *liwork,
                             lapack_int *info, std::size_t jobz_len, std::size_t uplo_len);
+    void DMRG_LAPACK_chegv(const lapack_int *itype, const char *jobz, const char *uplo, const lapack_int *n, lapack_complex_float *a,
+                           const lapack_int *lda, lapack_complex_float *b, const lapack_int *ldb, float *w, lapack_complex_float *work,
+                           const lapack_int *lwork, float *rwork, lapack_int *info, std::size_t jobz_len, std::size_t uplo_len);
+    void DMRG_LAPACK_chegvx(const lapack_int *itype, const char *jobz, const char *range, const char *uplo, const lapack_int *n,
+                            lapack_complex_float *a, const lapack_int *lda, lapack_complex_float *b, const lapack_int *ldb, const float *vl,
+                            const float *vu, const lapack_int *il, const lapack_int *iu, const float *abstol, lapack_int *m, float *w,
+                            lapack_complex_float *z, const lapack_int *ldz, lapack_complex_float *work, const lapack_int *lwork, float *rwork,
+                            lapack_int *iwork, lapack_int *ifail, lapack_int *info, std::size_t jobz_len, std::size_t range_len, std::size_t uplo_len);
+    void DMRG_LAPACK_zhegv(const lapack_int *itype, const char *jobz, const char *uplo, const lapack_int *n, lapack_complex_double *a,
+                           const lapack_int *lda, lapack_complex_double *b, const lapack_int *ldb, double *w, lapack_complex_double *work,
+                           const lapack_int *lwork, double *rwork, lapack_int *info, std::size_t jobz_len, std::size_t uplo_len);
+    void DMRG_LAPACK_zhegvx(const lapack_int *itype, const char *jobz, const char *range, const char *uplo, const lapack_int *n,
+                            lapack_complex_double *a, const lapack_int *lda, lapack_complex_double *b, const lapack_int *ldb, const double *vl,
+                            const double *vu, const lapack_int *il, const lapack_int *iu, const double *abstol, lapack_int *m, double *w,
+                            lapack_complex_double *z, const lapack_int *ldz, lapack_complex_double *work, const lapack_int *lwork, double *rwork,
+                            lapack_int *iwork, lapack_int *ifail, lapack_int *info, std::size_t jobz_len, std::size_t range_len, std::size_t uplo_len);
+    void DMRG_LAPACK_chegvd(const lapack_int *itype, const char *jobz, const char *uplo, const lapack_int *n, lapack_complex_float *a,
+                            const lapack_int *lda, lapack_complex_float *b, const lapack_int *ldb, float *w, lapack_complex_float *work,
+                            const lapack_int *lwork, float *rwork, const lapack_int *lrwork, lapack_int *iwork, const lapack_int *liwork,
+                            lapack_int *info, std::size_t jobz_len, std::size_t uplo_len);
+    void DMRG_LAPACK_zhegvd(const lapack_int *itype, const char *jobz, const char *uplo, const lapack_int *n, lapack_complex_double *a,
+                            const lapack_int *lda, lapack_complex_double *b, const lapack_int *ldb, double *w, lapack_complex_double *work,
+                            const lapack_int *lwork, double *rwork, const lapack_int *lrwork, lapack_int *iwork, const lapack_int *liwork,
+                            lapack_int *info, std::size_t jobz_len, std::size_t uplo_len);
     void DMRG_LAPACK_ssygvx(const lapack_int *itype, const char *jobz, const char *range, const char *uplo, const lapack_int *n, float *a,
                             const lapack_int *lda, float *b, const lapack_int *ldb, const float *vl, const float *vu, const lapack_int *il,
                             const lapack_int *iu, const float *abstol, lapack_int *m, float *w, float *z, const lapack_int *ldz, float *work,
@@ -151,6 +192,46 @@ inline int DMRG_zgeev_work(int matrix_layout, char jobvl, char jobvr, lapack_int
     if(auto layout_status = eig::internal::lapack_interface::require_col_major(matrix_layout); layout_status != 0) return layout_status;
     lapack_int info = 0;
     DMRG_LAPACK_zgeev(&jobvl, &jobvr, &n, a, &lda, w, vl, &ldvl, vr, &ldvr, work, &lwork, rwork, &info,
+                      eig::internal::lapack_interface::fortran_charlen, eig::internal::lapack_interface::fortran_charlen);
+    return info;
+}
+
+inline int DMRG_sggev_work(int matrix_layout, char jobvl, char jobvr, lapack_int n, float *a, lapack_int lda,
+                           float *b, lapack_int ldb, float *alphar, float *alphai, float *beta, float *vl, lapack_int ldvl,
+                           float *vr, lapack_int ldvr, float *work, lapack_int lwork) {
+    if(auto layout_status = eig::internal::lapack_interface::require_col_major(matrix_layout); layout_status != 0) return layout_status;
+    lapack_int info = 0;
+    DMRG_LAPACK_sggev(&jobvl, &jobvr, &n, a, &lda, b, &ldb, alphar, alphai, beta, vl, &ldvl, vr, &ldvr, work, &lwork, &info,
+                      eig::internal::lapack_interface::fortran_charlen, eig::internal::lapack_interface::fortran_charlen);
+    return info;
+}
+
+inline int DMRG_dggev_work(int matrix_layout, char jobvl, char jobvr, lapack_int n, double *a, lapack_int lda,
+                           double *b, lapack_int ldb, double *alphar, double *alphai, double *beta, double *vl, lapack_int ldvl,
+                           double *vr, lapack_int ldvr, double *work, lapack_int lwork) {
+    if(auto layout_status = eig::internal::lapack_interface::require_col_major(matrix_layout); layout_status != 0) return layout_status;
+    lapack_int info = 0;
+    DMRG_LAPACK_dggev(&jobvl, &jobvr, &n, a, &lda, b, &ldb, alphar, alphai, beta, vl, &ldvl, vr, &ldvr, work, &lwork, &info,
+                      eig::internal::lapack_interface::fortran_charlen, eig::internal::lapack_interface::fortran_charlen);
+    return info;
+}
+
+inline int DMRG_cggev_work(int matrix_layout, char jobvl, char jobvr, lapack_int n, lapack_complex_float *a, lapack_int lda,
+                           lapack_complex_float *b, lapack_int ldb, lapack_complex_float *alpha, lapack_complex_float *beta, lapack_complex_float *vl, lapack_int ldvl,
+                           lapack_complex_float *vr, lapack_int ldvr, lapack_complex_float *work, lapack_int lwork, float *rwork) {
+    if(auto layout_status = eig::internal::lapack_interface::require_col_major(matrix_layout); layout_status != 0) return layout_status;
+    lapack_int info = 0;
+    DMRG_LAPACK_cggev(&jobvl, &jobvr, &n, a, &lda, b, &ldb, alpha, beta, vl, &ldvl, vr, &ldvr, work, &lwork, rwork, &info,
+                      eig::internal::lapack_interface::fortran_charlen, eig::internal::lapack_interface::fortran_charlen);
+    return info;
+}
+
+inline int DMRG_zggev_work(int matrix_layout, char jobvl, char jobvr, lapack_int n, lapack_complex_double *a, lapack_int lda,
+                           lapack_complex_double *b, lapack_int ldb, lapack_complex_double *alpha, lapack_complex_double *beta, lapack_complex_double *vl, lapack_int ldvl,
+                           lapack_complex_double *vr, lapack_int ldvr, lapack_complex_double *work, lapack_int lwork, double *rwork) {
+    if(auto layout_status = eig::internal::lapack_interface::require_col_major(matrix_layout); layout_status != 0) return layout_status;
+    lapack_int info = 0;
+    DMRG_LAPACK_zggev(&jobvl, &jobvr, &n, a, &lda, b, &ldb, alpha, beta, vl, &ldvl, vr, &ldvr, work, &lwork, rwork, &info,
                       eig::internal::lapack_interface::fortran_charlen, eig::internal::lapack_interface::fortran_charlen);
     return info;
 }
@@ -292,6 +373,68 @@ inline int DMRG_dsygvd_work(int matrix_layout, lapack_int itype, char jobz, char
     lapack_int info = 0;
     DMRG_LAPACK_dsygvd(&itype, &jobz, &uplo, &n, a, &lda, b, &ldb, w, work, &lwork, iwork, &liwork, &info, eig::internal::lapack_interface::fortran_charlen,
                        eig::internal::lapack_interface::fortran_charlen);
+    return info;
+}
+
+inline int DMRG_chegv_work(int matrix_layout, lapack_int itype, char jobz, char uplo, lapack_int n, lapack_complex_float *a, lapack_int lda,
+                          lapack_complex_float *b, lapack_int ldb, float *w, lapack_complex_float *work, lapack_int lwork, float *rwork) {
+    if(auto layout_status = eig::internal::lapack_interface::require_col_major(matrix_layout); layout_status != 0) return layout_status;
+    lapack_int info = 0;
+    DMRG_LAPACK_chegv(&itype, &jobz, &uplo, &n, a, &lda, b, &ldb, w, work, &lwork, rwork, &info,
+                      eig::internal::lapack_interface::fortran_charlen, eig::internal::lapack_interface::fortran_charlen);
+    return info;
+}
+
+inline int DMRG_chegvx_work(int matrix_layout, lapack_int itype, char jobz, char range, char uplo, lapack_int n, lapack_complex_float *a,
+                           lapack_int lda, lapack_complex_float *b, lapack_int ldb, float vl, float vu, lapack_int il, lapack_int iu, float abstol,
+                           lapack_int *m, float *w, lapack_complex_float *z, lapack_int ldz, lapack_complex_float *work, lapack_int lwork, float *rwork,
+                           lapack_int *iwork, lapack_int *ifail) {
+    if(auto layout_status = eig::internal::lapack_interface::require_col_major(matrix_layout); layout_status != 0) return layout_status;
+    lapack_int info = 0;
+    DMRG_LAPACK_chegvx(&itype, &jobz, &range, &uplo, &n, a, &lda, b, &ldb, &vl, &vu, &il, &iu, &abstol, m, w, z, &ldz, work, &lwork, rwork,
+                       iwork, ifail, &info, eig::internal::lapack_interface::fortran_charlen, eig::internal::lapack_interface::fortran_charlen,
+                       eig::internal::lapack_interface::fortran_charlen);
+    return info;
+}
+
+inline int DMRG_zhegv_work(int matrix_layout, lapack_int itype, char jobz, char uplo, lapack_int n, lapack_complex_double *a, lapack_int lda,
+                          lapack_complex_double *b, lapack_int ldb, double *w, lapack_complex_double *work, lapack_int lwork, double *rwork) {
+    if(auto layout_status = eig::internal::lapack_interface::require_col_major(matrix_layout); layout_status != 0) return layout_status;
+    lapack_int info = 0;
+    DMRG_LAPACK_zhegv(&itype, &jobz, &uplo, &n, a, &lda, b, &ldb, w, work, &lwork, rwork, &info,
+                      eig::internal::lapack_interface::fortran_charlen, eig::internal::lapack_interface::fortran_charlen);
+    return info;
+}
+
+inline int DMRG_zhegvx_work(int matrix_layout, lapack_int itype, char jobz, char range, char uplo, lapack_int n, lapack_complex_double *a,
+                           lapack_int lda, lapack_complex_double *b, lapack_int ldb, double vl, double vu, lapack_int il, lapack_int iu, double abstol,
+                           lapack_int *m, double *w, lapack_complex_double *z, lapack_int ldz, lapack_complex_double *work, lapack_int lwork, double *rwork,
+                           lapack_int *iwork, lapack_int *ifail) {
+    if(auto layout_status = eig::internal::lapack_interface::require_col_major(matrix_layout); layout_status != 0) return layout_status;
+    lapack_int info = 0;
+    DMRG_LAPACK_zhegvx(&itype, &jobz, &range, &uplo, &n, a, &lda, b, &ldb, &vl, &vu, &il, &iu, &abstol, m, w, z, &ldz, work, &lwork, rwork,
+                       iwork, ifail, &info, eig::internal::lapack_interface::fortran_charlen, eig::internal::lapack_interface::fortran_charlen,
+                       eig::internal::lapack_interface::fortran_charlen);
+    return info;
+}
+
+inline int DMRG_chegvd_work(int matrix_layout, lapack_int itype, char jobz, char uplo, lapack_int n, lapack_complex_float *a, lapack_int lda,
+                            lapack_complex_float *b, lapack_int ldb, float *w, lapack_complex_float *work, lapack_int lwork, float *rwork,
+                            lapack_int lrwork, lapack_int *iwork, lapack_int liwork) {
+    if(auto layout_status = eig::internal::lapack_interface::require_col_major(matrix_layout); layout_status != 0) return layout_status;
+    lapack_int info = 0;
+    DMRG_LAPACK_chegvd(&itype, &jobz, &uplo, &n, a, &lda, b, &ldb, w, work, &lwork, rwork, &lrwork, iwork, &liwork, &info,
+                       eig::internal::lapack_interface::fortran_charlen, eig::internal::lapack_interface::fortran_charlen);
+    return info;
+}
+
+inline int DMRG_zhegvd_work(int matrix_layout, lapack_int itype, char jobz, char uplo, lapack_int n, lapack_complex_double *a, lapack_int lda,
+                            lapack_complex_double *b, lapack_int ldb, double *w, lapack_complex_double *work, lapack_int lwork, double *rwork,
+                            lapack_int lrwork, lapack_int *iwork, lapack_int liwork) {
+    if(auto layout_status = eig::internal::lapack_interface::require_col_major(matrix_layout); layout_status != 0) return layout_status;
+    lapack_int info = 0;
+    DMRG_LAPACK_zhegvd(&itype, &jobz, &uplo, &n, a, &lda, b, &ldb, w, work, &lwork, rwork, &lrwork, iwork, &liwork, &info,
+                       eig::internal::lapack_interface::fortran_charlen, eig::internal::lapack_interface::fortran_charlen);
     return info;
 }
 
