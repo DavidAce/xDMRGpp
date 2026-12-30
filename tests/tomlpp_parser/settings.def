@@ -65,15 +65,14 @@ Precision                     ; settings::storage::dataset::subsystem_entangleme
 ProjectionPolicy              ; settings::state::sector::projection_policy                                 ; "ITER"                                 ;                ; Enum bitflag to control projections to a symmetry sector {NEVER,+INIT,WARMUP,+STUCK,ITER,+CONVERGED,FINISHED,FORCE,DEFAULT} (+ are DEFAULT)
 std::string                   ; settings::state::sector::target_axis                                      ; "+z"                                   ;                ; Find an eigenstate with global spin component along this axis. Choose between Choose {none, (+-) x,y or z}
 std::string                   ; settings::state::init::initial_axis                                     ; "+z"                                   ;                ; Initialize state with global spin component along this axis. Choose {none, (+-) x,y or z}
-StateInitType                 ; settings::state::init::initial_type                                     ; "REAL"                                 ;                ; Initial state can be REAL/CPLX
+ScalarDomain                  ; settings::state::init::initial_domain                                     ; "REAL"                                 ;                ; Initial state can be REAL/CPLX
 StateInit                     ; settings::state::init::initial_state                                    ; "PRODUCT_STATE_NEEL_SHUFFLED"          ;                ; Initial configuration for the spin chain (only for finite systems)
 
 ## /*! \namespace settings::schedule Settings for adaptive optimizer schedules and DMRG-local step control */
 BlockSizePolicy               ; settings::schedule::dmrg::blocksize_policy                            ; "MIN"                                  ;                ; Bitflag to control the adaptive dmrg blocksize {MIN,MAX,INFO,INFOPLUS1,SATURATED,STUCK,FIN_BOND,FIN_TRNC}
 
-## /*! \namespace settings::precision Settings for scalar types and floating-point tolerances shared across the codebase */
-ScalarType                    ; settings::precision::algoScalar                                      ; "FP64"                                 ;                ; Scalar type for tensor storage (state, model, edges)
-ScalarType                    ; settings::precision::optScalar                                       ; "FP64"                                 ;                ; Scalar type for computations (eig, eigs, svd)
+## /*! \namespace settings::numeric Settings for scalar domains and floating-point tolerances shared across the codebase */
+ScalarDomain                  ; settings::numeric::tensor_domain                                      ; "REAL"                                 ;                ; Scalar type for tensor data (state, model, edges)
 
 ## /*! \namespace settings::solvers Settings for local eigensolver and SVD backends */
 long                          ; settings::solvers::eig::max_size                                    ; 2048                                   ;                ; Maximum problem size before switching from eig to eigs.

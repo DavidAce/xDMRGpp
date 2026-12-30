@@ -98,6 +98,7 @@ size_t get_maxkeywidth(const toml::ordered_value &table) {
             }
         }
     }
+    return maxkeywidth;
 }
 
 // template<typename T>
@@ -118,7 +119,7 @@ void print_table(const toml::ordered_value &table) {
     }
 }
 
-int main(int argc, char **argv) {
+int main() {
     auto data = toml::parse(TEST_TOML_FILE);
     fmt::print("{}\n", toml::find<std::array<double, 3>>(data.at("model").at("lbit"), "testarr"));
     data.at("model").at("lbit").at("testarr") = std::array<double, 3>({2., 3., 4.});
