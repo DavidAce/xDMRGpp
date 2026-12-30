@@ -8,6 +8,7 @@
 #include "io/hdf5_types.h"
 #include "math/float.h"
 #include "math/num.h"
+#include "math/tenx.h"
 #include "tensors/model/ModelFinite.h"
 #include "tensors/site/mpo/MpoSite.h"
 #include "tensors/site/mps/MpsSite.h"
@@ -22,8 +23,8 @@
 #include "tools/finite/pos.h"
 #include "tools/finite/print.h"
 #include <complex>
-#include <h5pp/h5pp.h>
 #include <typeindex>
+#include <h5pp/h5pp.h>
 
 // Load model, state and simulation status from HDF5
 template<typename Scalar>
@@ -57,6 +58,43 @@ void tools::finite::h5::load::simulation(const h5pp::File &h5file, std::string_v
     } catch(const std::exception &ex) { throw except::load_error("error loading from state prefix [{}]: {}", state_prefix, ex.what()); }
 }
 
+namespace {
+    template<typename Scalar, int Rank, typename Stored, typename Source>
+    Eigen::Tensor<Scalar, Rank> read_mps_components(const Source &source, std::string_view name) {
+        // Read the stored scalar type so h5pp can handle the Eigen layout and check the element size.
+        auto tensor = source.template read<Eigen::Tensor<Stored, Rank>>();
+        if constexpr(std::is_same_v<Scalar, Stored>) {
+            return tensor;
+        } else if constexpr(sfinae::is_std_complex_v<Stored> && !sfinae::is_std_complex_v<Scalar>) {
+            // Judge roundoff at the precision of the running simulation.
+            const auto &converted = tenx::asScalarType<std::complex<Scalar>>(tensor);
+            if(not tenx::isApproxReal(converted, settings::numeric::imag_tolerance<Scalar>()))
+                throw except::load_error("Cannot load [{}] into a real MPS: imaginary components exceed numeric::max_imag_slack", name);
+            return converted.real();
+        } else {
+            return tensor.template cast<Scalar>();
+        }
+    }
+
+    template<typename Scalar, int Rank, typename Source>
+    Eigen::Tensor<Scalar, Rank> read_mps_tensor(const Source &source, std::string_view name) {
+        const auto info = source.getTypeInfo();
+        if(info.h5Rank != Rank) throw except::load_error("Expected rank {} for [{}]", Rank, name);
+        const auto type = info.cppTypeIndex.value();
+        if(type == typeid(fp32)) return read_mps_components<Scalar, Rank, fp32>(source, name);
+        if(type == typeid(fp64)) return read_mps_components<Scalar, Rank, fp64>(source, name);
+        if(type == typeid(fp80)) return read_mps_components<Scalar, Rank, fp80>(source, name);
+        if(type == typeid(cx32)) return read_mps_components<Scalar, Rank, cx32>(source, name);
+        if(type == typeid(cx64)) return read_mps_components<Scalar, Rank, cx64>(source, name);
+        if(type == typeid(cx80)) return read_mps_components<Scalar, Rank, cx80>(source, name);
+#if defined(H5PP_USE_FLOAT128)
+        if(type == typeid(h5pp::fp128)) return read_mps_components<Scalar, Rank, h5pp::fp128>(source, name);
+        if(type == typeid(h5pp::cx128)) return read_mps_components<Scalar, Rank, h5pp::cx128>(source, name);
+#endif
+        throw except::load_error("Unsupported MPS scalar type for [{}]: {}", name, info.cppTypeName.value_or("unknown"));
+    }
+}
+
 template<typename Scalar>
 void tools::finite::h5::load::state(const h5pp::File &h5file, std::string_view state_prefix, StateFinite<Scalar> &state, MpsInfo &info) {
     try {
@@ -67,36 +105,28 @@ void tools::finite::h5::load::state(const h5pp::File &h5file, std::string_view s
         auto model_size = h5file.attribute(info.pfx, "model_size").read<size_t>();
         auto algo_type  = h5file.attribute(info.pfx, "algo_type").read<AlgorithmType>();
 
-        state.mps_sites.clear();
-        state.set_algorithm(algo_type);
+        std::vector<std::unique_ptr<MpsSite<Scalar>>> sites;
+        sites.reserve(model_size);
         for(long pos = 0; pos < safe_cast<long>(model_size); ++pos) {
             auto dset_M_name = fmt::format("{}/M_{}", info.pfx, pos);
             auto position    = h5file.attribute(dset_M_name, "position").read<long>();
             if(position != pos) { throw except::load_error("MPS position mismatch: dataset {} has position {} but expected {}", dset_M_name, position, pos); }
-            auto typeInfo = h5file.dataset(dset_M_name).getTypeInfo();
-
-            if(typeInfo.cppTypeIndex.has_value() and typeInfo.cppTypeIndex.value() == typeid(double)) {
-                auto M     = h5file.dataset(dset_M_name).read<Eigen::Tensor<double, 3>>();
-                auto L     = h5file.attribute(dset_M_name, "L").read<Eigen::Tensor<double, 1>>();
-                auto error = h5file.attribute(dset_M_name, "truncation_error").read<double>();
-                auto label = h5file.attribute(dset_M_name, "label").read<std::string>();
-                state.mps_sites.emplace_back(std::make_unique<MpsSite<Scalar>>(M, L, position, error, label));
-            } else {
-                auto M     = h5file.dataset(dset_M_name).read<Eigen::Tensor<cx64, 3>>();
-                auto L     = h5file.attribute(dset_M_name, "L").read<Eigen::Tensor<double, 1>>();
-                auto error = h5file.attribute(dset_M_name, "truncation_error").read<double>();
-                auto label = h5file.attribute(dset_M_name, "label").read<std::string>();
-                state.mps_sites.emplace_back(std::make_unique<MpsSite<Scalar>>(M, L, position, error, label));
-            }
+            auto M     = read_mps_tensor<Scalar, 3>(h5file.dataset(dset_M_name), dset_M_name);
+            auto L     = read_mps_tensor<Scalar, 1>(h5file.attribute(dset_M_name, "L"), dset_M_name + "/L");
+            auto error = h5file.attribute(dset_M_name, "truncation_error").read<double>();
+            auto label = h5file.attribute(dset_M_name, "label").read<std::string>();
+            sites.emplace_back(std::make_unique<MpsSite<Scalar>>(M, L, position, error, label));
 
             auto isCenter = h5file.attribute(dset_M_name, "isCenter").read<bool>();
             if(isCenter) {
-                auto LC       = h5file.attribute(dset_M_name, "LC").read<Eigen::Tensor<double, 1>>();
+                auto LC       = read_mps_tensor<Scalar, 1>(h5file.attribute(dset_M_name, "LC"), dset_M_name + "/LC");
                 auto error_LC = h5file.attribute(dset_M_name, "truncation_error_LC").read<double>();
-                state.mps_sites.back()->set_LC(LC, error_LC);
+                sites.back()->set_LC(LC, error_LC);
             }
-            tools::log->trace("Loaded mps: {}({})", state.mps_sites.back()->get_label(), state.mps_sites.back()->get_position());
+            tools::log->trace("Loaded mps: {}({})", sites.back()->get_label(), sites.back()->get_position());
         }
+        state.mps_sites = std::move(sites);
+        state.set_algorithm(algo_type);
         state.set_positions();
     } catch(const std::exception &ex) { throw except::load_error("load state error: {}", ex.what()); }
 }

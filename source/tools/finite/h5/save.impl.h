@@ -495,27 +495,45 @@ void tools::finite::h5::save::state(h5pp::File &h5file, const StorageInfo &sinfo
     // Check if the current entry has already been saved
     auto attrs = tools::common::h5::save::get_save_attrs(h5file, mps_prefix);
     if(attrs == sinfo) return;
-    auto mpsIsReal = state.is_real();
     tools::log->trace("Writing mps: {} | event {} | policy {}", mps_prefix, enum2sv(sinfo.storage_event), flag2str(sinfo.get_state_storage_policy()));
     for(const auto &mps : state.mps_sites) {
         auto dsetName = fmt::format("{}/M_{}", mps_prefix, mps->template get_position<long>());
         auto dataset  = h5file.dataset(dsetName);
+        using R = RealScalar<Scalar>;
+        const auto tol = settings::numeric::imag_tolerance<R>();
+        const auto &matrix = mps->get_M_bare();
+        const bool store_real = tenx::isApproxReal(matrix, tol);
         if(dataset.exists()) {
-            // Array attributes must be recreated if the bond dimensions change.
             const auto info = dataset.getInfo();
-            for(auto name : {"L", "LC", "truncation_error_LC"}) h5pp::hdf5::deleteAttribute(info.h5File.value(), dsetName, name, h5file.plists.linkAccess);
+            const auto type = store_real ? h5pp::type::getH5Type<R>() : h5pp::type::getH5Type<Scalar>();
+            // An existing dataset cannot change its datatype when a site becomes complex or real.
+            if(not H5Tequal(info.h5Type.value(), type)) {
+                h5file.link(dsetName).deleteLink();
+            } else {
+                // Array attributes must be recreated if the bond dimensions change.
+                for(auto name : {"L", "LC", "truncation_error_LC"}) h5pp::hdf5::deleteAttribute(info.h5File.value(), dsetName, name, h5file.plists.linkAccess);
+            }
         }
 
         const h5pp::DatasetCreateOptions chunked{.h5Layout = H5D_CHUNKED};
-        if(mpsIsReal) {
-            Eigen::Tensor<RealScalar<Scalar>, 3> matrix = mps->get_M_bare().real();
-            dataset.create(matrix, chunked).write(matrix);
+        if constexpr(sfinae::is_std_complex_v<Scalar>) {
+            if(store_real) {
+                Eigen::Tensor<R, 3> real_matrix = matrix.real();
+                dataset.create(real_matrix, chunked).write(real_matrix);
+            } else {
+                dataset.create(matrix, chunked).write(matrix);
+            }
         } else {
-            dataset.create(mps->get_M_bare(), chunked).write(mps->get_M_bare());
+            dataset.create(matrix, chunked).write(matrix);
         }
 
-        // TODO: what happens if L is shorter than an existing L? Does it overwrite?
-        h5file.attribute(dsetName, "L").write(Eigen::Tensor<RealScalar<Scalar>, 1>(mps->get_L().real()));
+        auto write_bond = [&](std::string_view name, const Eigen::Tensor<Scalar, 1> &bond) {
+            if(tenx::isApproxReal(bond, tol))
+                h5file.attribute(dsetName, name).write(Eigen::Tensor<R, 1>(bond.real()));
+            else
+                h5file.attribute(dsetName, name).write(bond);
+        };
+        write_bond("L", mps->get_L());
         h5file.attribute(dsetName, "position").write(mps->template get_position<long>());
         h5file.attribute(dsetName, "dimensions").write(mps->get_M_bare().dimensions());
         h5file.attribute(dsetName, "label").write(mps->get_label());
@@ -523,7 +541,7 @@ void tools::finite::h5::save::state(h5pp::File &h5file, const StorageInfo &sinfo
         h5file.attribute(dsetName, "unique_id").write(mps->get_unique_id());
         h5file.attribute(dsetName, "isCenter").write(mps->isCenter());
         if(mps->isCenter()) {
-            h5file.attribute(dsetName, "LC").write(Eigen::Tensor<RealScalar<Scalar>, 1>(mps->get_LC().real()));
+            write_bond("LC", mps->get_LC());
             h5file.attribute(dsetName, "truncation_error_LC").write(mps->get_truncation_error_LC());
         }
     }
