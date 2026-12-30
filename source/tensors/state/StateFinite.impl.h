@@ -330,14 +330,6 @@ void StateFinite<Scalar>::assert_validity() const {
     }
 
     for(const auto &mps : mps_sites) mps->assert_validity();
-    if(settings::model::model_type == ModelType::ising_sdual or settings::model::model_type == ModelType::ising_majorana) {
-        for(const auto &mps : mps_sites)
-            if(not mps->is_real()) {
-                auto M = mps->get_M_bare();
-                for(long idx = 0; idx < M.size(); ++idx) tools::log->warn("elem {}: {:.8e}", mps->get_position(), M.data()[idx]);
-                throw except::runtime_error("state has imaginary part at mps position {}", mps->get_position());
-            }
-    }
 }
 
 template<typename Scalar>

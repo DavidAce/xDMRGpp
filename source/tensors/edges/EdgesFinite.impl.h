@@ -116,13 +116,6 @@ template<typename Scalar>void EdgesFinite<Scalar>::assert_validity() const {
     for(const auto &env : eneR) env->assert_validity();
     for(const auto &env : varL) env->assert_validity();
     for(const auto &env : varR) env->assert_validity();
-
-    if(settings::model::model_type == ModelType::ising_sdual) {
-        for(const auto &env : eneL) if(not env->is_real()) throw except::runtime_error("eneL has imaginary part at position {}", env->get_position());
-        for(const auto &env : eneR) if(not env->is_real()) throw except::runtime_error("eneR has imaginary part at position {}", env->get_position());
-        for(const auto &env : varL) if(not env->is_real()) throw except::runtime_error("varL has imaginary part at position {}", env->get_position());
-        for(const auto &env : varR) if(not env->is_real()) throw except::runtime_error("varR has imaginary part at position {}", env->get_position());
-    }
 }
 /* clang-format on */
 

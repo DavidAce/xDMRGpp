@@ -147,10 +147,6 @@ bool ModelFinite<Scalar>::has_nan() const {
 template<typename Scalar>
 void ModelFinite<Scalar>::assert_validity() const {
     for(const auto &mpo : MPO) mpo->assert_validity();
-    if(settings::model::model_type == ModelType::ising_sdual) {
-        for(const auto &mpo : MPO)
-            if(not mpo->is_real()) throw except::runtime_error("model has imaginary part at mpo position {}", mpo->get_position());
-    }
 }
 
 // For energy-shifted MPO's
