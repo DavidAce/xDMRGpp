@@ -25,6 +25,8 @@ using namespace tools::finite::opt::internal;
 template<typename CalcType, typename Scalar>
 void optimize_energy_eig_executor(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial_mps, std::vector<opt_mps<Scalar>> &results,
                                   const OptMeta &meta) {
+    using R = RealScalar<CalcType>;
+
     eig::solver solver;
     auto        matrix = tensors.template get_effective_hamiltonian<CalcType>();
     int         SR_il  = 1; // min nev index (starts from 1)
@@ -33,8 +35,8 @@ void optimize_energy_eig_executor(const TensorsFinite<Scalar> &tensors, const op
     int         LR_iu  = safe_cast<int>(matrix.dimension(0));
     switch(meta.optRitz) {
         case OptRitz::NONE: throw std::logic_error("optimize_energy_eig_executor: Invalid: OptRitz::NONE");
-        case OptRitz::SR: solver.eig(matrix.data(), matrix.dimension(0), 'I', SR_il, SR_iu, 0.0, 1.0); break;
-        case OptRitz::LR: solver.eig(matrix.data(), matrix.dimension(0), 'I', LR_il, LR_iu, 0.0, 1.0); break;
+        case OptRitz::SR: solver.eig(matrix.data(), matrix.dimension(0), 'I', SR_il, SR_iu, R{0}, R{1}); break;
+        case OptRitz::LR: solver.eig(matrix.data(), matrix.dimension(0), 'I', LR_il, LR_iu, R{0}, R{1}); break;
         case OptRitz::LM: solver.eig(matrix.data(), matrix.dimension(0)); break; // Find all eigenvalues
         case OptRitz::SM:
         case OptRitz::TE:
@@ -68,9 +70,6 @@ void optimize_energy_eig_executor(const TensorsFinite<Scalar> &tensors, const op
 template<typename Scalar>
 opt_mps<Scalar> internal::optimize_energy_eig(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial_mps, OptMeta &meta,
                                               reports::eigs_log<Scalar> &elog) {
-    if constexpr(sfinae::is_quadruple_prec_v<Scalar> or sfinae::is_single_prec_v<Scalar>) {
-        throw except::runtime_error("optimize_energy_eig(): not implemented for type {}", enum2sv(meta.optType));
-    }
     if(meta.optAlgo != OptAlgo::DMRG)
         throw except::logic_error("optimize_energy_eig: Expected OptAlgo [{}] | Got [{}]", enum2sv(OptAlgo::DMRG), enum2sv(meta.optAlgo));
 

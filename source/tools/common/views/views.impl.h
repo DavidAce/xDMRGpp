@@ -1,5 +1,6 @@
 #include "../log.h"
 #include "../views.h"
+#include "config/settings.h"
 #include "math/cast.h"
 #include "math/eig.h"
 #include "math/num.h"
@@ -10,11 +11,31 @@
 
 template<eig::Side side, typename Scalar>
 auto dominant_eig(const Eigen::Tensor<Scalar, 2> &transfer_mat, int L, int ncv) {
+    using R = sfinae::Real<Scalar>;
+    using C = std::complex<R>;
     eig::solver solver;
-    solver.eigs(transfer_mat.data(), L, 1, ncv, eig::Ritz::LM, eig::Form::NSYM, side, std::nullopt, eig::Shinv::OFF, eig::Vecs::OFF, eig::Dephase::ON);
-    auto eigvec = eig::view::get_eigvec<Scalar>(solver.result, 0, side).normalized();
-    auto eigval = eig::view::get_eigval<Scalar>(solver.result, 0);
-    return std::make_pair(eigvec, eigval);
+    Eigen::Index idx = 0;
+    if constexpr(sfinae::is_single_prec_v<Scalar> or sfinae::is_double_prec_v<Scalar>) {
+        solver.eigs(transfer_mat.data(), L, 1, ncv, eig::Ritz::LM, eig::Form::NSYM, side, std::nullopt, eig::Shinv::OFF, eig::Vecs::ON);
+    } else {
+        // The dense nonsymmetric solver returns right eigenvectors. Transpose for the left transfer vector.
+        Eigen::Tensor<Scalar, 2> matrix = transfer_mat;
+        if constexpr(side == eig::Side::L) matrix = transfer_mat.shuffle(tenx::array2{1, 0});
+        solver.eig<eig::Form::NSYM>(matrix.data(), L);
+        eig::view::get_eigvals<C>(solver.result).cwiseAbs().maxCoeff(&idx);
+    }
+    auto eigval = eig::view::get_eigval<C>(solver.result, idx);
+    auto stored_side = solver.result.meta.eigvecsL_found and side == eig::Side::L ? eig::Side::L : eig::Side::R;
+    auto eigvec = eig::view::get_eigvec<C>(solver.result, idx, stored_side).normalized().eval();
+    if constexpr(sfinae::is_std_complex_v<Scalar>) {
+        return std::make_pair(std::move(eigvec), eigval);
+    } else {
+        auto tol = settings::numeric::imag_tolerance<R>();
+        if(std::abs(eigval.imag()) > tol * std::abs(eigval.real())) throw except::runtime_error("Dominant transfer eigenvalue is complex");
+        [[maybe_unused]] auto phase = tenx::subtract_phase(eigvec, settings::numeric::max_imag_slack);
+        if(not tenx::isApproxReal(eigvec, tol)) throw except::runtime_error("Dominant transfer eigenvector is complex");
+        return std::make_pair(eigvec.real().eval(), eigval.real());
+    }
 }
 
 template<typename Scalar>

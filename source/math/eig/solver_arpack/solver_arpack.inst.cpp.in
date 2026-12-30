@@ -8,14 +8,12 @@
 #include "solver_arpack.h"
 #include <general/sfinae.h>
 
-using @SCALAR_ALIAS@ = @SCALAR@;
 
 /* clang-format off */
 
-template class eig::solver_arpack<MatVecMPOS<@SCALAR_ALIAS@>>;
-template class eig::solver_arpack<MatVecMPO<@SCALAR_ALIAS@>>;
-template class eig::solver_arpack<MatVecDense<@SCALAR_ALIAS@>>;
-template class eig::solver_arpack<MatVecSparse<@SCALAR_ALIAS@>>;
-template class eig::solver_arpack<MatVecZero<@SCALAR_ALIAS@>>;
-
+template class eig::solver_arpack<MatVecMPO<@SCALAR@>>;
+template class eig::solver_arpack<MatVecMPOS<@SCALAR@>>;
+template class eig::solver_arpack<MatVecDense<@SCALAR@>>;
+template class eig::solver_arpack<MatVecSparse<@SCALAR@>>;
+template class eig::solver_arpack<MatVecZero<@SCALAR@>>;
 /* clang-format on */

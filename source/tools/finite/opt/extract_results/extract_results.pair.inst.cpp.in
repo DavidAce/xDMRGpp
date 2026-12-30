@@ -1,22 +1,22 @@
 #include "extract_results.impl.h"
 
-using Scalar = @STORAGE_SCALAR@;
-using T      = @CALC_SCALAR@;
+using DataScalar = @OUTER_SCALAR@;
+using CalcScalar = @INNER_SCALAR@;
 
 /* clang-format off */
-template void tools::finite::opt::internal::extract_results<T>(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial_mps, const OptMeta &meta,
-                                                                const eig::solver &solver, std::vector<opt_mps<Scalar>> &results, bool converged_only,
+template void tools::finite::opt::internal::extract_results<CalcScalar>(const TensorsFinite<DataScalar> &tensors, const opt_mps<DataScalar> &initial_mps, const OptMeta &meta,
+                                                                const eig::solver &solver, std::vector<opt_mps<DataScalar>> &results, bool converged_only,
                                                                 std::optional<std::vector<long>> indices);
-template void tools::finite::opt::internal::extract_results<T>(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial, const OptMeta &opt_meta,
-                                                                const solver_gdplusk<T> &solver, std::vector<opt_mps<Scalar>> &results);
-template void tools::finite::opt::internal::extract_results<T>(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial, const OptMeta &opt_meta,
-                                                                const grit::Result<T> &result, const grit::standard::gdplusk<T> &solver,
-                                                                const MatVecMPOS<T> &hamiltonian_squared, std::vector<opt_mps<Scalar>> &results);
-template void tools::finite::opt::internal::extract_results<T>(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial, const OptMeta &opt_meta,
-                                                                const grit::Result<T> &result, const grit::generalized::gdplusk<T> &solver,
-                                                                const MatVecMPOS<T> &hamiltonian, const MatVecMPOS<T> &hamiltonian_squared,
-                                                                const MatVecMPOS<T> &preconditioner, std::vector<opt_mps<Scalar>> &results);
-template void tools::finite::opt::internal::extract_results_subspace<T>(const TensorsFinite<Scalar> &tensors, const opt_mps<Scalar> &initial_mps,
+template void tools::finite::opt::internal::extract_results<CalcScalar>(const TensorsFinite<DataScalar> &tensors, const opt_mps<DataScalar> &initial, const OptMeta &opt_meta,
+                                                                const solver_gdplusk<CalcScalar> &solver, std::vector<opt_mps<DataScalar>> &results);
+template void tools::finite::opt::internal::extract_results<CalcScalar>(const TensorsFinite<DataScalar> &tensors, const opt_mps<DataScalar> &initial, const OptMeta &opt_meta,
+                                                                const grit::Result<CalcScalar> &result, const grit::standard::gdplusk<CalcScalar> &solver,
+                                                                const MatVecMPOS<CalcScalar> &hamiltonian_squared, std::vector<opt_mps<DataScalar>> &results);
+template void tools::finite::opt::internal::extract_results<CalcScalar>(const TensorsFinite<DataScalar> &tensors, const opt_mps<DataScalar> &initial, const OptMeta &opt_meta,
+                                                                const grit::Result<CalcScalar> &result, const grit::generalized::gdplusk<CalcScalar> &solver,
+                                                                const MatVecMPOS<CalcScalar> &hamiltonian, const MatVecMPOS<CalcScalar> &hamiltonian_squared,
+                                                                const MatVecMPOS<CalcScalar> &preconditioner, std::vector<opt_mps<DataScalar>> &results);
+template void tools::finite::opt::internal::extract_results_subspace<CalcScalar>(const TensorsFinite<DataScalar> &tensors, const opt_mps<DataScalar> &initial_mps,
                                                                          const OptMeta &meta, const eig::solver &solver,
-                                                                         const std::vector<opt_mps<Scalar>> &subspace_mps, std::vector<opt_mps<Scalar>> &results);
+                                                                         const std::vector<opt_mps<DataScalar>> &subspace_mps, std::vector<opt_mps<DataScalar>> &results);
 /* clang-format on */

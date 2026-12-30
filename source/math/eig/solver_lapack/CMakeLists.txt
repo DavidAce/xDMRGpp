@@ -1,6 +1,7 @@
 set(eig_lapack_sources)
 dmrg_append_if_scalar_enabled(eig_lapack_sources fp32
         sgeev.cpp
+        sggev.cpp
         ssyevd.cpp
         ssyevx.cpp
         ssyevr.cpp
@@ -9,35 +10,41 @@ dmrg_append_if_scalar_enabled(eig_lapack_sources fp32
         )
 dmrg_append_if_scalar_enabled(eig_lapack_sources fp64
         dgeev.cpp
+        dggev.cpp
         dsyevd.cpp
         dsyevx.cpp
         dsyevr.cpp
         dsygvd.cpp
         dsygvx.cpp
         )
-dmrg_append_if_scalar_enabled(eig_lapack_sources fp128
-        qgeev_eigen.cpp
-        qsyevd_eigen.cpp
-        qsygvd_eigen.cpp
-        )
 dmrg_append_if_scalar_enabled(eig_lapack_sources cx32
         cgeev.cpp
+        cggev.cpp
         cheevd.cpp
+        chegvd.cpp
+        cheev.cpp
+        chegvx.cpp
+        chegv.cpp
         cheevr.cpp
         )
 dmrg_append_if_scalar_enabled(eig_lapack_sources cx64
         zgeev.cpp
+        zggev.cpp
         zheevd.cpp
+        zhegvd.cpp
+        zheev.cpp
+        zhegvx.cpp
+        zhegv.cpp
         zheevr.cpp
         )
-if(DMRG_HIGHPREC_REAL STREQUAL fp128 OR DMRG_HIGHPREC_CPLX STREQUAL cx128)
+if(DMRG_NOMINAL_PRECISION EQUAL 80 OR DMRG_NOMINAL_PRECISION EQUAL 128)
     list(APPEND eig_lapack_sources
-        qgeev_eigen.cpp
-        qsyevd_eigen.cpp
-        qsygvd_eigen.cpp
-        wgeev_eigen.cpp
-        wheevd_eigen.cpp
-        whegvd_eigen.cpp
+        geev_eigen.cpp
+        syevd_eigen.cpp
+        sygvd_eigen.cpp
+        complex_geev_eigen.cpp
+        heevd_eigen.cpp
+        hegvd_eigen.cpp
         )
 endif()
 

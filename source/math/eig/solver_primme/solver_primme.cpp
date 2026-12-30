@@ -10,6 +10,7 @@
 #include "tid/tid.h"
 #include <math/tenx.h>
 #include <primme/primme.h>
+#include "solver_primme.inst.inc"
 
 inline primme_target stringToTarget(std::string_view ritzstring) {
     if(ritzstring == "LA") return primme_target::primme_largest;
@@ -146,36 +147,36 @@ std::string getLogMessage(struct primme_params *primme, [[maybe_unused]] int *ba
     auto &solver = *static_cast<eig::solver *>(primme->monitor);
     auto &result = solver.result;
 
-    using Real                 = decltype(std::real(std::declval<Scalar>()));
-    std::vector<Real> &eigvals = result.get_eigvals<Scalar, eig::Form::SYMM>();
+    using RealScalar                 = decltype(std::real(std::declval<Scalar>()));
+    std::vector<RealScalar> &eigvals = result.get_eigvals<Scalar, eig::Form::SYMM>();
 
-    auto get_eigval = [&](long idx) -> Real {
+    auto get_eigval = [&](long idx) -> RealScalar {
         bool lockedValid = numLocked != nullptr and *numLocked > 0 and lockedEvals != nullptr;
         bool basisValid  = basisSize != nullptr and *basisSize > 0 and basisEvals != nullptr;
         if(lockedValid) {
             if(idx < *numLocked)
-                return static_cast<Real *>(lockedEvals)[idx];
+                return static_cast<RealScalar *>(lockedEvals)[idx];
             else if(basisValid and idx - *numLocked < *basisSize)
-                return static_cast<Real *>(basisEvals)[idx - *numLocked];
+                return static_cast<RealScalar *>(basisEvals)[idx - *numLocked];
         }
-        if(basisValid) { return static_cast<Real *>(basisEvals)[idx]; }
-        using VectorR = Eigen::Matrix<Real, Eigen::Dynamic, 1>;
+        if(basisValid) { return static_cast<RealScalar *>(basisEvals)[idx]; }
+        using VectorR = Eigen::Matrix<RealScalar, Eigen::Dynamic, 1>;
         auto eigvmap  = Eigen::Map<const VectorR>(eigvals.data(), safe_cast<long>(eigvals.size()));
-        auto sigma    = static_cast<Real>(std::real(solver.config.sigma.value_or(0.0)));
+        auto sigma    = static_cast<RealScalar>(std::real(solver.config.sigma.value_or(0.0)));
         if(solver.config.shift_invert == eig::Shinv::ON) {
-            if(idx < eigvmap.size()) return Real{1} / (eigvmap[idx] + sigma);
+            if(idx < eigvmap.size()) return RealScalar{1} / (eigvmap[idx] + sigma);
             return 0.0;
         } else {
-            if(idx < eigvmap.size() and eigvmap[idx] != Real{0}) return eigvmap[idx];
+            if(idx < eigvmap.size() and eigvmap[idx] != RealScalar{0}) return eigvmap[idx];
             switch(primme->target) {
                 case primme_target::primme_closest_abs: [[fallthrough]];
                 case primme_target::primme_closest_geq: [[fallthrough]];
-                case primme_target::primme_closest_leq: return static_cast<Real>(result.meta.last_eval);
-                case primme_target::primme_smallest: return static_cast<Real>(primme->stats.estimateMinEVal);
-                case primme_target::primme_largest: return static_cast<Real>(primme->stats.estimateMaxEVal);
+                case primme_target::primme_closest_leq: return static_cast<RealScalar>(result.meta.last_eval);
+                case primme_target::primme_smallest: return static_cast<RealScalar>(primme->stats.estimateMinEVal);
+                case primme_target::primme_largest: return static_cast<RealScalar>(primme->stats.estimateMaxEVal);
                 case primme_target::primme_largest_abs:
-                    return static_cast<Real>(std::max(std::abs(primme->stats.estimateMinEVal), std::abs(primme->stats.estimateMaxEVal)));
-                default: return static_cast<Real>(primme->stats.estimateMinEVal);
+                    return static_cast<RealScalar>(std::max(std::abs(primme->stats.estimateMinEVal), std::abs(primme->stats.estimateMaxEVal)));
+                default: return static_cast<RealScalar>(primme->stats.estimateMinEVal);
             }
         }
     };
@@ -229,23 +230,23 @@ void monitorFun([[maybe_unused]] void *basisEvals, [[maybe_unused]] int *basisSi
 
         bool lockedValid = numLocked != nullptr and *numLocked > 0 and lockedEvals != nullptr and lockedNorms != nullptr;
         bool basisValid  = basisSize != nullptr and *basisSize > 0 and basisEvals != nullptr and basisNorms != nullptr;
-        using Real       = decltype(std::real(std::declval<Scalar>()));
+        using RealScalar       = decltype(std::real(std::declval<Scalar>()));
         if(lockedValid) {
             auto &eigvals = result.get_eigvals<Scalar, eig::Form::SYMM>();
             for(size_t idx = 0; idx < static_cast<size_t>(*numLocked); ++idx) {
-                if(idx < result.meta.residual_norms.size()) result.meta.residual_norms[idx] = static_cast<Real *>(lockedNorms)[idx];
-                if(idx < eigvals.size()) eigvals[idx] = static_cast<Real *>(lockedEvals)[idx];
+                if(idx < result.meta.residual_norms.size()) result.meta.residual_norms[idx] = static_cast<RealScalar *>(lockedNorms)[idx];
+                if(idx < eigvals.size()) eigvals[idx] = static_cast<RealScalar *>(lockedEvals)[idx];
             }
         }
         if(basisValid) {
             size_t lockOffset = lockedValid ? static_cast<size_t>(*numLocked) : 0ul;
-            auto  &eigvals    = result.get_eigvals<eig::Form::SYMM, eig::Type::FP64>();
+            auto  &eigvals    = result.get_eigvals<Scalar, eig::Form::SYMM>();
             for(size_t idx = 0; idx < static_cast<size_t>(*basisSize); ++idx) {
-                if(idx + lockOffset < result.meta.residual_norms.size()) result.meta.residual_norms[idx + lockOffset] = static_cast<Real *>(basisNorms)[idx];
-                if(idx + lockOffset < eigvals.size()) eigvals[idx + lockOffset] = static_cast<Real *>(basisEvals)[idx];
+                if(idx + lockOffset < result.meta.residual_norms.size()) result.meta.residual_norms[idx + lockOffset] = static_cast<RealScalar *>(basisNorms)[idx];
+                if(idx + lockOffset < eigvals.size()) eigvals[idx + lockOffset] = static_cast<RealScalar *>(basisEvals)[idx];
             }
-            result.meta.last_rnorm = static_cast<Real *>(basisNorms)[0];
-            result.meta.last_eval  = static_cast<Real *>(basisEvals)[0];
+            result.meta.last_rnorm = static_cast<RealScalar *>(basisNorms)[0];
+            result.meta.last_eval  = static_cast<RealScalar *>(basisEvals)[0];
         }
 
         // // Terminate if the residual norm is good enough
@@ -323,12 +324,12 @@ int eig::solver::eigs_primme(MatrixProductType &matrix) {
     using Scalar  = typename MatrixProductType::Scalar;
     auto t_primme = tid::tic_scope("primme", tid::level::higher);
     auto t_prep   = tid::tic_scope("prep");
-    using Real    = decltype(std::real(std::declval<Scalar>()));
+    using RealScalar    = decltype(std::real(std::declval<Scalar>()));
     if constexpr(MatrixProductType::can_shift) {
         if(config.sigma) {
             auto t_shift = tid::tic_scope("shift", tid::level::highest);
             eig::log->debug("Setting shift with sigma = {}", std::real(config.sigma.value()));
-            auto sigma = std::complex<Real>(static_cast<Real>(std::real(config.sigma.value())), static_cast<Real>(std::imag(config.sigma.value())));
+            auto sigma = std::complex<RealScalar>(static_cast<RealScalar>(std::real(config.sigma.value())), static_cast<RealScalar>(std::imag(config.sigma.value())));
             matrix.set_shift(sigma);
             if constexpr(MatrixProductType::can_shift_invert) {
                 if(config.shift_invert == Shinv::ON) {
@@ -385,12 +386,12 @@ int eig::solver::eigs_primme(MatrixProductType &matrix) {
 
     /* Set problem parameters */
     // https://www.cs.wm.edu/~andreas/software/doc/appendix.html#c.primme_params.eps
-    auto eps        = std::numeric_limits<Real>::epsilon();
-    auto tol_def    = eps * Real{1e4};
-    auto tol_min    = eps * Real{1e1};
+    auto eps        = std::numeric_limits<RealScalar>::epsilon();
+    auto tol_def    = eps * RealScalar{1e4};
+    auto tol_min    = eps * RealScalar{1e1};
     primme.n        = matrix.rows();                                                                                 /*!< set problem dimension */
     primme.numEvals = config.maxNev.value_or(1);                                                                     /*!<  Number of desired eigenpairs */
-    primme.eps      = static_cast<double>(std::max<Real>(static_cast<Real>(config.tol.value_or(tol_def)), tol_min)); /*!< 1e-12 is good, see link above. */
+    primme.eps      = static_cast<double>(std::max<RealScalar>(static_cast<RealScalar>(config.tol.value_or(tol_def)), tol_min)); /*!< 1e-12 is good, see link above. */
     primme.locking  = config.primme_locking.value_or(1);                                                             // Use locking by default
     primme.target   = RitzToTarget(config.ritz.value_or(Ritz::primme_smallest));
     primme.projectionParams.projection = stringToProj(config.primme_projection.value_or("primme_proj_default"));
@@ -472,8 +473,8 @@ int eig::solver::eigs_primme(MatrixProductType &matrix) {
     /* clang-format off */
     int info = 0;
     static_assert(eig::sfinae::is_any_v<Scalar, fp32, fp64, cx32,cx64>);
-    using Real = decltype(std::real(std::declval<Scalar>()));
-    auto res = std::vector<Real>(static_cast<size_t>(primme.numEvals));
+    using RealScalar = decltype(std::real(std::declval<Scalar>()));
+    auto res = std::vector<RealScalar>(static_cast<size_t>(primme.numEvals));
 
     if constexpr(std::is_same_v<Scalar, fp32>) {
         try {
@@ -572,5 +573,3 @@ int eig::solver::eigs_primme(MatrixProductType &matrix) {
     primme_free(&primme);
     return info;
 }
-
-#include "solver_primme.inst.inc"

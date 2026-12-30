@@ -1,0 +1,12 @@
+namespace eig {
+template std::vector<@SCALAR@> &solution::get_eigvecs<@SCALAR@, Side::L>() const;
+template std::vector<@SCALAR@> &solution::get_eigvecs<@SCALAR@, Side::R>() const;
+template std::vector<@SCALAR@> &solution::get_eigvecs<@SCALAR@>(Side) const;
+template std::vector<@SCALAR@> &solution::get_eigvecs<@SCALAR@, Form::SYMM, Side::L>() const;
+template std::vector<@SCALAR@> &solution::get_eigvecs<@SCALAR@, Form::SYMM, Side::R>() const;
+#if @SCALAR_IS_COMPLEX@
+template std::vector<@SCALAR@> &solution::get_eigvecs<@SCALAR@, Form::NSYM, Side::L>() const;
+template std::vector<@SCALAR@> &solution::get_eigvecs<@SCALAR@, Form::NSYM, Side::R>() const;
+#endif
+template std::vector<@SCALAR@> &solution::get_eigvals<@SCALAR@>() const;
+}

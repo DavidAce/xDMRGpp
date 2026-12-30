@@ -3,7 +3,7 @@ add_source_target(xdmrg++-math-eig-spectra
         INST_TEMPLATE_FILES
         solver_spectra.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_EIGS_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES

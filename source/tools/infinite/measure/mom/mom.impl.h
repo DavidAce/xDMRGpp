@@ -33,13 +33,23 @@ auto moment_generating_function(const StateInfinite<Scalar> &state_original, std
     // Normalize
     Eigen::Tensor<CplxScalar, 2> transfer_matrix_theta_evn =
         tools::common::views<CplxScalar>::get_transfer_matrix_theta_evn(state_evolved).reshape(tenx::array2{sizeLB, sizeLB});
-    eig::solver solver;
-    auto        nev = 1;
-    auto        ncv = settings::solvers::eig::ncv_min;
-
-    solver.eigs(transfer_matrix_theta_evn.data(), sizeLB, nev, ncv, eig::Ritz::LM, eig::Form::NSYM, eig::Side::R, std::nullopt, eig::Shinv::OFF, eig::Vecs::OFF,
-                eig::Dephase::OFF);
-    auto eigval                   = eig::view::get_eigval<CplxScalar>(solver.result, 0);
+    auto dominant_eigval = [](Eigen::Tensor<CplxScalar, 2> &matrix) {
+        eig::solver solver;
+        auto        size = matrix.dimension(0);
+        if constexpr(sfinae::is_single_prec_v<CplxScalar> or sfinae::is_double_prec_v<CplxScalar>) {
+            solver.eigs(matrix.data(), size, 1, settings::solvers::eig::ncv_min, eig::Ritz::LM, eig::Form::NSYM, eig::Side::R, std::nullopt,
+                        eig::Shinv::OFF, eig::Vecs::OFF);
+            return eig::view::get_eigval<CplxScalar>(solver.result, 0);
+        } else {
+            if(matrix.dimension(1) != size) throw except::logic_error("Expected a square transfer matrix");
+            solver.eig<eig::Form::NSYM>(matrix.data(), size, eig::Vecs::OFF);
+            auto         values = eig::view::get_eigvals<CplxScalar>(solver.result);
+            Eigen::Index idx;
+            values.cwiseAbs().maxCoeff(&idx);
+            return values(idx);
+        }
+    };
+    auto eigval = dominant_eigval(transfer_matrix_theta_evn);
     auto new_theta_evn_normalized = tools::common::views<CplxScalar>::get_theta_evn(state_evolved, sqrt(eigval));
     auto old_theta_evn_normalized = tools::common::views<CplxScalar>::get_theta_evn(state_original);
     long sizeL                    = new_theta_evn_normalized.dimension(1) * state_original.chiA();
@@ -49,11 +59,7 @@ auto moment_generating_function(const StateInfinite<Scalar> &state_original, std
                                                          .shuffle(tenx::array4{0, 2, 1, 3})
                                                          .reshape(tenx::array2{sizeL, sizeR});
     // Compute the characteristic function G(a).
-    solver.eigs(transfer_matrix_G.data(), transfer_matrix_G.dimension(0), nev, ncv, eig::Ritz::LM, eig::Form::NSYM, eig::Side::R, std::nullopt, eig::Shinv::OFF,
-                eig::Vecs::OFF, eig::Dephase::OFF);
-    //    solver.eig(transfer_matrix_G.data(),(int)transfer_matrix_G.dimension(0), 1, eigs_default_ncv, Ritz::LM, Side::R, false);
-    auto lambdaG = eig::view::get_eigval<CplxScalar>(solver.result, 0);
-    return lambdaG;
+    return dominant_eigval(transfer_matrix_G);
 }
 
 template<typename Scalar>

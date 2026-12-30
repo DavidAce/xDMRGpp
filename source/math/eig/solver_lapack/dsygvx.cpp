@@ -7,7 +7,7 @@
 using namespace eig;
 
 int eig::solver::dsygvx(fp64 *matrixA, fp64 *matrixB, size_type L, char range, int il, int iu, double vl, double vu) {
-    eig::log->trace("Starting eig dsygvr | range {} | i [{},{}] | v [{},{}]", range, il, iu, vl, vu);
+    eig::log->trace("Starting eig dsygvx | range {} | i [{},{}] | v [{},{}]", range, il, iu, vl, vu);
     auto t_start = std::chrono::high_resolution_clock::now();
 
     //    auto A     = std::vector<fp64>(matrix, matrix + L * L);
@@ -59,9 +59,9 @@ int eig::solver::dsygvx(fp64 *matrixA, fp64 *matrixB, size_type L, char range, i
     if(info == 0) {
         eig::log->trace("Found {} eigenvalues", m_found);
         eigvals.resize(static_cast<size_t>(m_found));
-        eigvecs.resize(static_cast<size_t>(ldz * m_found));
+        if(jobz == 'V') eigvecs.resize(static_cast<size_t>(ldz * m_found));
         // result.meta.residual_norms = std::vector<double>(2 * DMRG_dlamch('S'), m_found);
-        result.meta.eigvecsR_found = m_found > 0;
+        result.meta.eigvecsR_found = jobz == 'V' && m_found > 0;
         result.meta.eigvals_found  = m_found > 0;
         result.meta.rows           = L;
         result.meta.cols           = m_found;

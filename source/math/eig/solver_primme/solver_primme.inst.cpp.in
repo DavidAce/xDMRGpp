@@ -7,14 +7,12 @@
 #include "math/float.h"
 #include <general/sfinae.h>
 
-using @SCALAR_ALIAS@ = @SCALAR@;
 
 /* clang-format off */
 
-template int eig::solver::eigs_primme(MatVecMPO<@SCALAR_ALIAS@> &matrix);
-template int eig::solver::eigs_primme(MatVecMPOS<@SCALAR_ALIAS@> &matrix);
-template int eig::solver::eigs_primme(MatVecZero<@SCALAR_ALIAS@> &matrix);
-template int eig::solver::eigs_primme(MatVecDense<@SCALAR_ALIAS@> &matrix);
-template int eig::solver::eigs_primme(MatVecSparse<@SCALAR_ALIAS@> &matrix);
-
+template int eig::solver::eigs_primme(MatVecMPO<@SCALAR@> &matrix);
+template int eig::solver::eigs_primme(MatVecMPOS<@SCALAR@> &matrix);
+template int eig::solver::eigs_primme(MatVecZero<@SCALAR@> &matrix);
+template int eig::solver::eigs_primme(MatVecDense<@SCALAR@> &matrix);
+template int eig::solver::eigs_primme(MatVecSparse<@SCALAR@> &matrix);
 /* clang-format on */

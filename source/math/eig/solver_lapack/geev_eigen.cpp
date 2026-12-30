@@ -7,9 +7,9 @@
 
 using namespace eig;
 
-int eig::solver::qgeev_eigen(fp128 *matrix, size_type L) {
-    eig::log->trace("Starting eig qgeev_eigen");
-    using Scalar     = fp128;
+int eig::solver::geev_eigen(Real *matrix, size_type L) {
+    eig::log->trace("Starting eig geev_eigen");
+    using Scalar     = Real;
     using Real       = typename Eigen::NumTraits<Scalar>::Real;
     using Cplx       = std::complex<Real>;
     using MatrixType = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic>;
@@ -39,7 +39,7 @@ int eig::solver::qgeev_eigen(fp128 *matrix, size_type L) {
             evecs_map      = solver.eigenvectors();
         }
     } else {
-        throw std::runtime_error("Eigen qgeev_eigen failed with error: " + std::to_string(solver.info()));
+        throw std::runtime_error("Eigen geev_eigen failed with error: " + std::to_string(solver.info()));
     }
 
     auto t_total               = std::chrono::high_resolution_clock::now();
@@ -51,7 +51,7 @@ int eig::solver::qgeev_eigen(fp128 *matrix, size_type L) {
     result.meta.nev_converged  = n;
     result.meta.n              = L;
     result.meta.form           = Form::NSYM;
-    result.meta.type           = Type::FP128;
+    result.meta.type           = ScalarToType<Scalar>();
     result.meta.time_prep      = std::chrono::duration<double>(t_prep - t_start).count();
     result.meta.time_total     = std::chrono::duration<double>(t_total - t_start).count();
 

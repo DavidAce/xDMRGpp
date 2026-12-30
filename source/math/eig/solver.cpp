@@ -9,7 +9,10 @@
 #include "solver_arpack/solver_arpack.h"
 #include "solver_spectra/solver_spectra.h"
 #include "tid/tid.h"
+#include <algorithm>
 #include <general/sfinae.h>
+#include "solver_eig.inst.inc"
+#include "solver_eigs.inst.inc"
 
 int eig::getBasisSize(long L, int nev, std::optional<int> basisSize) {
     if(L <= 0) throw except::runtime_error("eig::getBasisSize requires L > 0, got {}", L);
@@ -36,104 +39,69 @@ void eig::solver::setLogLevel(size_t loglevel) {
     eig::setLevel(loglevel);
 }
 
-template<typename Scalar>
-void eig::solver::subtract_phase(std::vector<Scalar> &eigvecs, size_type L, int nev)
-// The solution to  the eigenvalue equation Av = l*v is determined up to a constant phase factor, i.e., if v
-// is a solution, so is v*exp(i*theta). By computing the complex angle of the first element in v, one can then
-// remove it from all other elements of v.
-{
-    if constexpr(sfinae::is_std_complex_v<Scalar>) {
-        if(eigvecs.empty()) return;
-        using Real = typename Scalar::value_type;
-        if(nev > 0) {
-            for(int i = 0; i < nev; i++) {
-                if(eigvecs[safe_cast<size_t>(i * L)].imag() == Real{0}) { continue; }
-                Scalar inv_phase     = Scalar(Real{0}, Real{-1}) * std::arg(eigvecs[safe_cast<size_t>(i * L)]);
-                auto   begin         = eigvecs.begin() + i * L;
-                auto   end           = begin + L;
-                Scalar exp_inv_phase = std::exp(inv_phase);
-                std::transform(begin, end, begin, [exp_inv_phase](Scalar num) -> Scalar { return (num * exp_inv_phase); });
-                std::transform(begin, end, begin, [](Scalar num) -> Scalar { return std::abs(num.imag()) > static_cast<Real>(1e-15) ? num : std::real(num); });
-            }
-        } else {
-            throw std::logic_error("Subtract phase requires nev > 0");
-        }
-    }
-}
-
-#include "solver.inst.inc"
-
-void eig::solver::eig_init(Form form, Type type, Vecs compute_eigvecs, Dephase remove_phase) {
+void eig::solver::eig_init(Form form, Type type, Vecs compute_eigvecs) {
     eig::log->trace("eig init");
     result.reset();
-    config.compute_eigvecs = config.compute_eigvecs.value_or(compute_eigvecs);
-    config.remove_phase    = config.remove_phase.value_or(remove_phase);
-    config.type            = config.type.value_or(type);
-    config.form            = config.form.value_or(form);
+    config.compute_eigvecs = compute_eigvecs;
+    config.type            = type;
+    config.form            = form;
     config.side            = config.side.value_or(Side::LR);
     config.storage         = config.storage.value_or(Storage::DENSE);
 }
 
 template<eig::Form form, typename Scalar>
-void eig::solver::eig(Scalar *matrix, size_type L, Vecs compute_eigvecs_, Dephase remove_phase_) {
+void eig::solver::eig(Scalar *matrix, size_type L, Vecs compute_eigvecs_) {
     static_assert(!std::is_const_v<Scalar>);
     auto t_eig = tid::tic_scope("eig");
-    int  info  = 0;
     try {
         if constexpr(std::is_same_v<Scalar, fp32>) {
-            eig_init(form, Type::FP32, compute_eigvecs_, remove_phase_);
+            eig_init(form, Type::FP32, compute_eigvecs_);
             if constexpr(form == Form::SYMM) {
                 config.tag = fmt::format("{}{}lapack ssyevd", config.tag, config.tag.empty() ? "" : " ");
-                info       = ssyevd(matrix, L);
+                ssyevd(matrix, L);
             } else if constexpr(form == Form::NSYM) {
                 config.tag = fmt::format("{}{}lapack sgeev", config.tag, config.tag.empty() ? "" : " ");
-                info       = sgeev(matrix, L);
+                sgeev(matrix, L);
             }
         } else if constexpr(std::is_same_v<Scalar, fp64>) {
-            eig_init(form, Type::FP64, compute_eigvecs_, remove_phase_);
+            eig_init(form, Type::FP64, compute_eigvecs_);
             if constexpr(form == Form::SYMM) {
                 config.tag = fmt::format("{}{}lapack dsyevd", config.tag, config.tag.empty() ? "" : " ");
-                info       = dsyevd(matrix, L);
+                dsyevd(matrix, L);
             } else if constexpr(form == Form::NSYM) {
                 config.tag = fmt::format("{}{}lapack dgeev", config.tag, config.tag.empty() ? "" : " ");
-                info       = dgeev(matrix, L);
-            }
-        } else if constexpr(std::is_same_v<Scalar, fp128>) {
-            eig_init(form, Type::FP128, compute_eigvecs_, remove_phase_);
-            if constexpr(form == Form::SYMM) {
-                config.tag = fmt::format("{}{}eigen qsyevd", config.tag, config.tag.empty() ? "" : " ");
-                info       = qsyevd_eigen(matrix, L);
-            } else if constexpr(form == Form::NSYM) {
-                config.tag = fmt::format("{}{}eigen qgeev", config.tag, config.tag.empty() ? "" : " ");
-                info       = qgeev_eigen(matrix, L);
+                dgeev(matrix, L);
             }
         } else if constexpr(std::is_same_v<Scalar, cx32>) {
-            eig_init(form, Type::CX32, compute_eigvecs_, remove_phase_);
+            eig_init(form, Type::CX32, compute_eigvecs_);
             if constexpr(form == Form::SYMM) {
                 config.tag = fmt::format("{}{}lapack cheevd", config.tag, config.tag.empty() ? "" : " ");
-                info       = cheevd(matrix, L);
+                cheevd(matrix, L);
             } else if constexpr(form == Form::NSYM) {
                 config.tag = fmt::format("{}{}lapack cgeev", config.tag, config.tag.empty() ? "" : " ");
-                info       = cgeev(matrix, L);
+                cgeev(matrix, L);
             }
         } else if constexpr(std::is_same_v<Scalar, cx64>) {
-            eig_init(form, Type::CX64, compute_eigvecs_, remove_phase_);
+            eig_init(form, Type::CX64, compute_eigvecs_);
             if constexpr(form == Form::SYMM) {
                 config.tag = fmt::format("{}{}lapack zheevd", config.tag, config.tag.empty() ? "" : " ");
-                info       = zheevd(matrix, L);
+                zheevd(matrix, L);
             } else if constexpr(form == Form::NSYM) {
                 config.tag = fmt::format("{}{}lapack zgeev", config.tag, config.tag.empty() ? "" : " ");
-                info       = zgeev(matrix, L);
+                zgeev(matrix, L);
             }
-        } else if constexpr(std::is_same_v<Scalar, cx128>) {
-            eig_init(form, Type::CX128, compute_eigvecs_, remove_phase_);
+#if DMRG_NOMINAL_PRECISION == 80 || DMRG_NOMINAL_PRECISION == 128
+        } else if constexpr(std::is_same_v<Scalar, Real> or std::is_same_v<Scalar, Cplx>) {
+            eig_init(form, ScalarToType<Scalar>(), compute_eigvecs_);
             if constexpr(form == Form::SYMM) {
-                config.tag = fmt::format("{}{}eigen wheevd", config.tag, config.tag.empty() ? "" : " ");
-                info       = wheevd_eigen(matrix, L);
+                config.tag = fmt::format("{}{}eigen selfadjoint", config.tag, config.tag.empty() ? "" : " ");
+                if constexpr(std::is_same_v<Scalar, Real>) syevd_eigen(matrix, L);
+                else heevd_eigen(matrix, L);
             } else if constexpr(form == Form::NSYM) {
-                config.tag = fmt::format("{}{}eigen wgeev", config.tag, config.tag.empty() ? "" : " ");
-                info       = wgeev_eigen(matrix, L);
+                config.tag = fmt::format("{}{}eigen geev", config.tag, config.tag.empty() ? "" : " ");
+                geev_eigen(matrix, L);
             }
+#endif
         } else {
             throw except::runtime_error("Unknown type");
         }
@@ -142,179 +110,57 @@ void eig::solver::eig(Scalar *matrix, size_type L, Vecs compute_eigvecs_, Dephas
         eig::log->error("Eigenvalue solver failed: {}", ex.what());
         throw except::runtime_error("Eigenvalue solver failed: {}", ex.what());
     }
-    result.build_eigvals_cx32();
-    result.build_eigvecs_cx32();
-    result.build_eigvals_cx64();
-    result.build_eigvecs_cx64();
-    result.build_eigvals_cx128();
-    result.build_eigvecs_cx128();
-    if(info == 0 and config.remove_phase and config.remove_phase.value() == Dephase::OFF) {
-        // The solution to  the eigenvalue equation Av = l*v is determined up to a constant phase factor, i.e., if v
-        // is a solution, so is v*exp(i*theta). By computing the complex angle of the first element in v, one can then
-        // remove it from all other elements of v.
-        subtract_phase(result.eigvecsL_cx32, L, result.meta.nev);
-        subtract_phase(result.eigvecsR_cx32, L, result.meta.nev);
-        subtract_phase(result.eigvecsL_cx64, L, result.meta.nev);
-        subtract_phase(result.eigvecsR_cx64, L, result.meta.nev);
-        subtract_phase(result.eigvecsL_cx128, L, result.meta.nev);
-        subtract_phase(result.eigvecsR_cx128, L, result.meta.nev);
-    }
 }
 template<eig::Form form, typename Scalar>
-void eig::solver::eig(Scalar *matrixA, Scalar *matrixB, size_type L, Vecs compute_eigvecs_, Dephase remove_phase_) {
+void eig::solver::eig(Scalar *matrixA, Scalar *matrixB, size_type L, Vecs compute_eigvecs_) {
     static_assert(!std::is_const_v<Scalar>);
     auto t_eig = tid::tic_scope("eig");
-    int  info  = 0;
     try {
-        if(matrixB == nullptr) {
-            if constexpr(std::is_same_v<Scalar, fp32>) {
-                eig_init(form, Type::FP32, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack ssyevd", config.tag, config.tag.empty() ? "" : " ");
-                    info       = ssyevd(matrixA, L);
-
-                } else if constexpr(form == Form::NSYM) {
-                    config.tag = fmt::format("{}{}lapack sgeev", config.tag, config.tag.empty() ? "" : " ");
-                    info       = sgeev(matrixA, L);
-                }
-            } else if constexpr(std::is_same_v<Scalar, fp64>) {
-                eig_init(form, Type::FP64, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack dsyevd", config.tag, config.tag.empty() ? "" : " ");
-                    info       = dsyevd(matrixA, L);
-
-                } else if constexpr(form == Form::NSYM) {
-                    config.tag = fmt::format("{}{}lapack dgeev", config.tag, config.tag.empty() ? "" : " ");
-                    info       = dgeev(matrixA, L);
-                }
-            } else if constexpr(std::is_same_v<Scalar, cx32>) {
-                eig_init(form, Type::CX32, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack cheevd", config.tag, config.tag.empty() ? "" : " ");
-                    info       = cheevd(matrixA, L);
-                } else if constexpr(form == Form::NSYM) {
-                    config.tag = fmt::format("{}{}lapack cgeev", config.tag, config.tag.empty() ? "" : " ");
-                    info       = cgeev(matrixA, L);
-                }
-            } else if constexpr(std::is_same_v<Scalar, cx64>) {
-                eig_init(form, Type::CX64, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack zheevd", config.tag, config.tag.empty() ? "" : " ");
-                    info       = zheevd(matrixA, L);
-                } else if constexpr(form == Form::NSYM) {
-                    config.tag = fmt::format("{}{}lapack zgeev", config.tag, config.tag.empty() ? "" : " ");
-                    info       = zgeev(matrixA, L);
-                }
-            } else {
-                throw except::runtime_error("Unknown type");
-            }
-        } else {
-            if constexpr(std::is_same_v<Scalar, fp32>) {
-                eig_init(form, Type::FP32, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack ssygvd", config.tag, config.tag.empty() ? "" : " ");
-                    info       = ssygvd(matrixA, matrixB, L);
-                } else if constexpr(form == Form::NSYM) {
-                    throw except::logic_error("dggev has not been implemented");
-                    if(config.tag.empty()) config.tag = "sggev";
-                    // info = sggev(matrixA, matrixB, L);
-                }
-            } else if constexpr(std::is_same_v<Scalar, fp64>) {
-                eig_init(form, Type::FP64, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack dsygvd", config.tag, config.tag.empty() ? "" : " ");
-                    info       = dsygvd(matrixA, matrixB, L);
-                } else if constexpr(form == Form::NSYM) {
-                    throw except::logic_error("dggev has not been implemented");
-                    if(config.tag.empty()) config.tag = "dggev";
-                    // info = dggev(matrixA, matrixB, L);
-                }
-            } else if constexpr(std::is_same_v<Scalar, cx32>) {
-                eig_init(form, Type::CX32, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    throw except::logic_error("chegvd has not been implemented");
-                    if(config.tag.empty()) config.tag = "chegvd";
-                    // info = zhegvd(matrixA, matrixB, L);
-                    //                if(config.tag.empty()) config.tag = "zheev";
-                    //                info = zheev(matrix, L);
-                } else if constexpr(form == Form::NSYM) {
-                    config.tag = fmt::format("{}{}lapack cggev", config.tag, config.tag.empty() ? "" : " ");
-                    throw except::logic_error("cggev has not been implemented");
-                    // info = zggev(matrixA, matrixB, L);
-                }
-            } else if constexpr(std::is_same_v<Scalar, cx64>) {
-                eig_init(form, Type::CX64, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    throw except::logic_error("zhegvd has not been implemented");
-                    if(config.tag.empty()) config.tag = "zhegvd";
-                    // info = zhegvd(matrixA, matrixB, L);
-                    //                if(config.tag.empty()) config.tag = "zheev";
-                    //                info = zheev(matrix, L);
-                } else if constexpr(form == Form::NSYM) {
-                    config.tag = fmt::format("{}{}lapack zggev", config.tag, config.tag.empty() ? "" : " ");
-                    throw except::logic_error("zggev has not been implemented");
-                    // info = zggev(matrixA, matrixB, L);
-                }
-            } else {
-                throw except::runtime_error("Unknown type");
-            }
-        }
-
-    } catch(std::exception &ex) {
-        eig::log->error("Eigenvalue solver failed: {}", ex.what());
-        throw except::runtime_error("Eigenvalue solver Failed: {}", ex.what());
-    }
-    result.build_eigvals_cx32();
-    result.build_eigvecs_cx32();
-    result.build_eigvals_cx64();
-    result.build_eigvecs_cx64();
-    result.build_eigvals_cx128();
-    result.build_eigvecs_cx128();
-    if(info == 0 and config.remove_phase and config.remove_phase.value() == Dephase::OFF) {
-        // The solution to  the eigenvalue equation Av = l*v is determined up to a constant phase factor, i.e., if v
-        // is a solution, so is v*exp(i*theta). By computing the complex angle of the first element in v, one can then
-        // remove it from all other elements of v.
-        subtract_phase(result.eigvecsL_cx32, L, result.meta.nev);
-        subtract_phase(result.eigvecsR_cx32, L, result.meta.nev);
-        subtract_phase(result.eigvecsL_cx64, L, result.meta.nev);
-        subtract_phase(result.eigvecsR_cx64, L, result.meta.nev);
-    }
-}
-template<eig::Form form, typename Scalar, typename RealScalar>
-void eig::solver::eig(Scalar *matrix, size_type L, char range, int il, int iu, RealScalar vl, RealScalar vu, Vecs compute_eigvecs_, Dephase remove_phase_) {
-    static_assert(form == Form::SYMM);
-    static_assert(!std::is_const_v<Scalar>);
-    auto t_eig = tid::tic_scope("eig");
-    int  info  = 0;
-    try {
+        if(matrixB == nullptr) return eig<form>(matrixA, L, compute_eigvecs_);
         if constexpr(std::is_same_v<Scalar, fp32>) {
-            eig_init(form, Type::FP32, compute_eigvecs_, remove_phase_);
+            eig_init(form, Type::FP32, compute_eigvecs_);
             if constexpr(form == Form::SYMM) {
-                config.tag = fmt::format("{}{}lapack ssyevr", config.tag, config.tag.empty() ? "" : " ");
-                info       = ssyevr(matrix, L, range, il, iu, vl, vu);
+                config.tag = fmt::format("{}{}lapack ssygvd", config.tag, config.tag.empty() ? "" : " ");
+                ssygvd(matrixA, matrixB, L);
+            } else if constexpr(form == Form::NSYM) {
+                config.tag = fmt::format("{}{}lapack sggev", config.tag, config.tag.empty() ? "" : " ");
+                sggev(matrixA, matrixB, L);
             }
-            if constexpr(form == Form::NSYM) throw std::logic_error("?sygvr not implemented");
         } else if constexpr(std::is_same_v<Scalar, fp64>) {
-            eig_init(form, Type::FP64, compute_eigvecs_, remove_phase_);
+            eig_init(form, Type::FP64, compute_eigvecs_);
             if constexpr(form == Form::SYMM) {
-                config.tag = fmt::format("{}{}lapack dsyevr", config.tag, config.tag.empty() ? "" : " ");
-                info       = dsyevr(matrix, L, range, il, iu, vl, vu);
+                config.tag = fmt::format("{}{}lapack dsygvd", config.tag, config.tag.empty() ? "" : " ");
+                dsygvd(matrixA, matrixB, L);
+            } else if constexpr(form == Form::NSYM) {
+                config.tag = fmt::format("{}{}lapack dggev", config.tag, config.tag.empty() ? "" : " ");
+                dggev(matrixA, matrixB, L);
             }
-            if constexpr(form == Form::NSYM) throw std::logic_error("?sygvr not implemented");
         } else if constexpr(std::is_same_v<Scalar, cx32>) {
-            eig_init(form, Type::CX32, compute_eigvecs_, remove_phase_);
+            eig_init(form, Type::CX32, compute_eigvecs_);
             if constexpr(form == Form::SYMM) {
-                config.tag = fmt::format("{}{}lapack cheevr", config.tag, config.tag.empty() ? "" : " ");
-                info       = cheevr(matrix, L, range, il, iu, vl, vu);
+                config.tag = fmt::format("{}{}lapack chegvd", config.tag, config.tag.empty() ? "" : " ");
+                chegvd(matrixA, matrixB, L);
+            } else if constexpr(form == Form::NSYM) {
+                config.tag = fmt::format("{}{}lapack cggev", config.tag, config.tag.empty() ? "" : " ");
+                cggev(matrixA, matrixB, L);
             }
-            if constexpr(form == Form::NSYM) throw std::logic_error("?sygvx not implemented");
         } else if constexpr(std::is_same_v<Scalar, cx64>) {
-            eig_init(form, Type::CX64, compute_eigvecs_, remove_phase_);
+            eig_init(form, Type::CX64, compute_eigvecs_);
             if constexpr(form == Form::SYMM) {
-                config.tag = fmt::format("{}{}lapack zheevr", config.tag, config.tag.empty() ? "" : " ");
-                info       = zheevr(matrix, L, range, il, iu, vl, vu);
+                config.tag = fmt::format("{}{}lapack zhegvd", config.tag, config.tag.empty() ? "" : " ");
+                zhegvd(matrixA, matrixB, L);
+            } else if constexpr(form == Form::NSYM) {
+                config.tag = fmt::format("{}{}lapack zggev", config.tag, config.tag.empty() ? "" : " ");
+                zggev(matrixA, matrixB, L);
             }
-            if constexpr(form == Form::NSYM) throw std::logic_error("?sygvx not implemented");
+#if DMRG_NOMINAL_PRECISION == 80 || DMRG_NOMINAL_PRECISION == 128
+        } else if constexpr(std::is_same_v<Scalar, Real> or std::is_same_v<Scalar, Cplx>) {
+            if constexpr(form == Form::NSYM) throw except::logic_error("Generalized nonsymmetric eigensolver is not implemented");
+            eig_init(form, ScalarToType<Scalar>(), compute_eigvecs_);
+            config.tag = fmt::format("{}{}eigen generalized selfadjoint", config.tag, config.tag.empty() ? "" : " ");
+            if constexpr(std::is_same_v<Scalar, Real>) sygvd_eigen(matrixA, matrixB, L);
+            else hegvd_eigen(matrixA, matrixB, L);
+#endif
         } else {
             throw except::runtime_error("Unknown type");
         }
@@ -323,126 +169,123 @@ void eig::solver::eig(Scalar *matrix, size_type L, char range, int il, int iu, R
         eig::log->error("Eigenvalue solver failed: {}", ex.what());
         throw except::runtime_error("Eigenvalue solver Failed: {}", ex.what());
     }
-    result.build_eigvals_cx32();
-    result.build_eigvecs_cx32();
-    result.build_eigvals_cx64();
-    result.build_eigvecs_cx64();
-
-    if(info == 0 and config.remove_phase and config.remove_phase.value() == Dephase::OFF) {
-        // The solution to  the eigenvalue equation Av = l*v is determined up to a constant phase factor, i.e., if v
-        // is a solution, so is v*exp(i*theta). By computing the complex angle of the first element in v, one can then
-        // remove it from all other elements of v.
-        subtract_phase(result.eigvecsL_cx32, L, result.meta.nev);
-        subtract_phase(result.eigvecsR_cx32, L, result.meta.nev);
-        subtract_phase(result.eigvecsL_cx64, L, result.meta.nev);
-        subtract_phase(result.eigvecsR_cx64, L, result.meta.nev);
-        subtract_phase(result.eigvecsL_cx128, L, result.meta.nev);
-        subtract_phase(result.eigvecsR_cx128, L, result.meta.nev);
-    }
 }
+// Eigen returns the full spectrum in ascending order. Match LAPACK's one-based indices and half-open value interval (vl, vu].
+void eig::solver::select_eigenpairs(char range, int il, int iu, Real vl, Real vu) {
+    auto &values = result.eigvals_real;
+    auto  first  = values.begin();
+    auto  last   = values.end();
+    switch(range) {
+        case 'A': return;
+        case 'I':
+            if(il < 1 or iu < il or iu > result.meta.n) throw except::logic_error("Invalid eigenvalue indices [{}, {}] for size {}", il, iu, result.meta.n);
+            first += il - 1;
+            last = values.begin() + iu;
+            break;
+        case 'V':
+            if(not (vl < vu)) throw except::logic_error("Invalid eigenvalue interval: expected vl < vu");
+            first = std::upper_bound(values.begin(), values.end(), vl);
+            last  = std::upper_bound(first, values.end(), vu);
+            break;
+        default: throw except::logic_error("Invalid eigenvalue range '{}'", range);
+    }
+
+    auto offset = safe_cast<size_t>(first - values.begin());
+    auto count  = safe_cast<size_t>(last - first);
+    auto rows   = safe_cast<size_t>(result.meta.rows);
+    if(result.meta.eigvecsR_found) {
+        auto select_columns = [offset, count, rows](auto &vectors) {
+            vectors.resize((offset + count) * rows);
+            vectors.erase(vectors.begin(), vectors.begin() + offset * rows);
+        };
+        if(result.eigvecs_are_real()) select_columns(result.eigvecsR_real);
+        else select_columns(result.eigvecsR_cplx);
+    }
+    values.erase(last, values.end());
+    values.erase(values.begin(), values.begin() + offset);
+    result.meta.cols           = safe_cast<size_type>(count);
+    result.meta.nev            = safe_cast<int>(count);
+    result.meta.nev_converged  = result.meta.nev;
+    result.meta.eigvals_found  = count > 0;
+    result.meta.eigvecsR_found = count > 0 and result.meta.eigvecsR_found;
+}
+
 template<eig::Form form, typename Scalar, typename RealScalar>
-void eig::solver::eig(Scalar *matrixA, Scalar *matrixB, size_type L, char range, int il, int iu, RealScalar vl, RealScalar vu, Vecs compute_eigvecs_,
-                      Dephase remove_phase_) {
-    static_assert(form == Form::SYMM);
+void eig::solver::eig(Scalar *matrix, size_type L, char range, int il, int iu, RealScalar vl, RealScalar vu, Vecs compute_eigvecs_) {
+    static_assert(form == Form::SYMM, "Range selection requires a symmetric or Hermitian problem");
     static_assert(!std::is_const_v<Scalar>);
     auto t_eig = tid::tic_scope("eig");
-    int  info  = 0;
     try {
-        if(matrixB == nullptr) {
-            if constexpr(std::is_same_v<Scalar, fp32>) {
-                eig_init(form, Type::FP32, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack ssyevr", config.tag, config.tag.empty() ? "" : " ");
-                    info       = ssyevr(matrixA, L, range, il, iu, vl, vu);
-                }
-                if constexpr(form == Form::NSYM) throw std::logic_error("?sygvr not implemented");
-            } else if constexpr(std::is_same_v<Scalar, fp64>) {
-                eig_init(form, Type::FP64, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack dsyevr", config.tag, config.tag.empty() ? "" : " ");
-                    info       = dsyevr(matrixA, L, range, il, iu, vl, vu);
-                }
-                if constexpr(form == Form::NSYM) throw std::logic_error("?sygvr not implemented");
-            } else if constexpr(std::is_same_v<Scalar, cx32>) {
-                eig_init(form, Type::CX32, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack cheevr", config.tag, config.tag.empty() ? "" : " ");
-                    info       = cheevr(matrixA, L, range, il, iu, vl, vu);
-                }
-                if constexpr(form == Form::NSYM) throw std::logic_error("?sygvx not implemented");
-            } else if constexpr(std::is_same_v<Scalar, cx64>) {
-                eig_init(form, Type::CX64, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack zheevr", config.tag, config.tag.empty() ? "" : " ");
-                    info       = zheevr(matrixA, L, range, il, iu, vl, vu);
-                }
-                if constexpr(form == Form::NSYM) throw std::logic_error("?sygvx not implemented");
-            } else {
-                throw except::runtime_error("Unknown type");
-            }
+        if constexpr(std::is_same_v<Scalar, fp32>) {
+            eig_init(form, Type::FP32, compute_eigvecs_);
+            config.tag = fmt::format("{}{}lapack ssyevr", config.tag, config.tag.empty() ? "" : " ");
+            ssyevr(matrix, L, range, il, iu, vl, vu);
+        } else if constexpr(std::is_same_v<Scalar, fp64>) {
+            eig_init(form, Type::FP64, compute_eigvecs_);
+            config.tag = fmt::format("{}{}lapack dsyevr", config.tag, config.tag.empty() ? "" : " ");
+            dsyevr(matrix, L, range, il, iu, vl, vu);
+        } else if constexpr(std::is_same_v<Scalar, cx32>) {
+            eig_init(form, Type::CX32, compute_eigvecs_);
+            config.tag = fmt::format("{}{}lapack cheevr", config.tag, config.tag.empty() ? "" : " ");
+            cheevr(matrix, L, range, il, iu, vl, vu);
+        } else if constexpr(std::is_same_v<Scalar, cx64>) {
+            eig_init(form, Type::CX64, compute_eigvecs_);
+            config.tag = fmt::format("{}{}lapack zheevr", config.tag, config.tag.empty() ? "" : " ");
+            zheevr(matrix, L, range, il, iu, vl, vu);
+#if DMRG_NOMINAL_PRECISION == 80 || DMRG_NOMINAL_PRECISION == 128
+        } else if constexpr(std::is_same_v<Scalar, Real> or std::is_same_v<Scalar, Cplx>) {
+            eig<form>(matrix, L, compute_eigvecs_);
+            select_eigenpairs(range, il, iu, vl, vu);
+#endif
         } else {
-            if constexpr(std::is_same_v<Scalar, fp32>) {
-                eig_init(form, Type::FP32, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack ssygvx", config.tag, config.tag.empty() ? "" : " ");
-                    info       = ssygvx(matrixA, matrixB, L, range, il, iu, vl, vu);
-                }
-                if constexpr(form == Form::NSYM) throw std::logic_error("?sygvr not implemented");
-            }
-            if constexpr(std::is_same_v<Scalar, fp64>) {
-                eig_init(form, Type::FP32, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack dsygvx", config.tag, config.tag.empty() ? "" : " ");
-                    info       = dsygvx(matrixA, matrixB, L, range, il, iu, vl, vu);
-                }
-                if constexpr(form == Form::NSYM) throw std::logic_error("?sygvr not implemented");
-            } else if constexpr(std::is_same_v<Scalar, cx32>) {
-                eig_init(form, Type::CX32, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack chegvx", config.tag, config.tag.empty() ? "" : " ");
-                    throw except::logic_error("The generalized solvers have not been implemented (chegvx)");
-                    // info = zheevx(matrix, L, range, il, iu, vl, vu);
-                }
-                if constexpr(form == Form::NSYM) throw std::logic_error("?sygvx not implemented");
-            } else if constexpr(std::is_same_v<Scalar, cx64>) {
-                eig_init(form, Type::CX64, compute_eigvecs_, remove_phase_);
-                if constexpr(form == Form::SYMM) {
-                    config.tag = fmt::format("{}{}lapack zhegvx", config.tag, config.tag.empty() ? "" : " ");
-                    throw except::logic_error("The generalized solvers have not been implemented (zhegvx)");
-                    // info = zheevx(matrix, L, range, il, iu, vl, vu);
-                }
-                if constexpr(form == Form::NSYM) throw std::logic_error("?sygvx not implemented");
-            } else {
-                throw except::runtime_error("Unknown type");
-            }
+            throw except::runtime_error("Unknown type");
         }
 
     } catch(std::exception &ex) {
         eig::log->error("Eigenvalue solver failed: {}", ex.what());
         throw except::runtime_error("Eigenvalue solver Failed: {}", ex.what());
     }
-    result.build_eigvals_cx32();
-    result.build_eigvecs_cx32();
-    result.build_eigvals_cx64();
-    result.build_eigvecs_cx64();
-    result.build_eigvals_cx128();
-    result.build_eigvecs_cx128();
+}
+template<eig::Form form, typename Scalar, typename RealScalar>
+void eig::solver::eig(Scalar *matrixA, Scalar *matrixB, size_type L, char range, int il, int iu, RealScalar vl, RealScalar vu, Vecs compute_eigvecs_) {
+    static_assert(form == Form::SYMM, "Range selection requires a symmetric or Hermitian problem");
+    static_assert(!std::is_const_v<Scalar>);
+    auto t_eig = tid::tic_scope("eig");
+    try {
+        if(matrixB == nullptr) return eig<form>(matrixA, L, range, il, iu, vl, vu, compute_eigvecs_);
+        if constexpr(std::is_same_v<Scalar, fp32>) {
+            eig_init(form, Type::FP32, compute_eigvecs_);
+            config.tag = fmt::format("{}{}lapack ssygvx", config.tag, config.tag.empty() ? "" : " ");
+            ssygvx(matrixA, matrixB, L, range, il, iu, vl, vu);
+        } else if constexpr(std::is_same_v<Scalar, fp64>) {
+            eig_init(form, Type::FP64, compute_eigvecs_);
+            config.tag = fmt::format("{}{}lapack dsygvx", config.tag, config.tag.empty() ? "" : " ");
+            dsygvx(matrixA, matrixB, L, range, il, iu, vl, vu);
+        } else if constexpr(std::is_same_v<Scalar, cx32>) {
+            eig_init(form, Type::CX32, compute_eigvecs_);
+            config.tag = fmt::format("{}{}lapack chegvx", config.tag, config.tag.empty() ? "" : " ");
+            chegvx(matrixA, matrixB, L, range, il, iu, vl, vu);
+        } else if constexpr(std::is_same_v<Scalar, cx64>) {
+            eig_init(form, Type::CX64, compute_eigvecs_);
+            config.tag = fmt::format("{}{}lapack zhegvx", config.tag, config.tag.empty() ? "" : " ");
+            zhegvx(matrixA, matrixB, L, range, il, iu, vl, vu);
+#if DMRG_NOMINAL_PRECISION == 80 || DMRG_NOMINAL_PRECISION == 128
+        } else if constexpr(std::is_same_v<Scalar, Real> or std::is_same_v<Scalar, Cplx>) {
+            eig<form>(matrixA, matrixB, L, compute_eigvecs_);
+            select_eigenpairs(range, il, iu, vl, vu);
+#endif
+        } else {
+            throw except::runtime_error("Unknown type");
+        }
 
-    if(info == 0 and config.remove_phase and config.remove_phase.value() == Dephase::OFF) {
-        // The solution to  the eigenvalue equation Av = l*v is determined up to a constant phase factor, i.e., if v
-        // is a solution, so is v*exp(i*theta). By computing the complex angle of the first element in v, one can then
-        // remove it from all other elements of v.
-        subtract_phase(result.eigvecsL_cx32, L, result.meta.nev);
-        subtract_phase(result.eigvecsR_cx32, L, result.meta.nev);
-        subtract_phase(result.eigvecsL_cx64, L, result.meta.nev);
-        subtract_phase(result.eigvecsR_cx64, L, result.meta.nev);
-        subtract_phase(result.eigvecsL_cx128, L, result.meta.nev);
-        subtract_phase(result.eigvecsR_cx128, L, result.meta.nev);
+    } catch(std::exception &ex) {
+        eig::log->error("Eigenvalue solver failed: {}", ex.what());
+        throw except::runtime_error("Eigenvalue solver Failed: {}", ex.what());
     }
 }
 template<typename Scalar>
 void eig::solver::eigs_init(size_type L, int nev, int ncv, Ritz ritz, Form form, Type type, Side side, std::optional<cx64> sigma, Shinv shift_invert,
-                            Storage storage, Vecs compute_eigvecs, Dephase remove_phase, Scalar *residual, Lib lib) {
+                            Storage storage, Vecs compute_eigvecs, Scalar *residual, Lib lib) {
     if(config.loglevel) eig::setLevel(config.loglevel.value());
     eig::log->trace("eigs init");
     result.reset();
@@ -454,7 +297,6 @@ void eig::solver::eigs_init(size_type L, int nev, int ncv, Ritz ritz, Form form,
 
     // Other settings that we pass on each invocation of eigs
     config.compute_eigvecs = config.compute_eigvecs.value_or(compute_eigvecs);
-    config.remove_phase    = config.remove_phase.value_or(remove_phase);
     config.maxNev          = config.maxNev.value_or(nev);
     config.maxNcv          = config.maxNcv.value_or(ncv);
     config.sigma           = config.sigma.value_or(sigma.value_or(cx64(0.0, 0.0)));
@@ -505,7 +347,6 @@ void eig::solver::set_default_config(const MatrixProductType &matrix) {
 
     // Other settings that we pass on each invocation of eigs
     config.compute_eigvecs = config.compute_eigvecs.value_or(eig::Vecs::OFF);
-    config.remove_phase    = config.remove_phase.value_or(eig::Dephase::OFF);
     config.maxNev          = config.maxNev.value_or(1);
     config.maxNcv          = config.maxNcv.value_or(-1);
     config.shift_invert    = config.shift_invert.value_or(Shinv::OFF);
@@ -540,25 +381,25 @@ void eig::solver::set_default_config(const MatrixProductType &matrix) {
 }
 template<typename Scalar, eig::Storage storage>
 void eig::solver::eigs(const Scalar *matrix, size_type L, int nev, int ncv, Ritz ritz, Form form, Side side, std::optional<cx64> sigma, Shinv shift_invert,
-                       Vecs compute_eigvecs, Dephase remove_phase, Scalar *residual) {
+                       Vecs compute_eigvecs, Scalar *residual) {
     auto t_eig = tid::tic_scope("eig");
     static_assert(storage != Storage::MPS and "Can't build MatVecMPO from a pointer");
     if constexpr(storage == Storage::DENSE) {
         auto matrix_dense = MatVecDense<Scalar>(matrix, L, true, form, side);
-        eigs(matrix_dense, nev, ncv, ritz, form, side, sigma, shift_invert, compute_eigvecs, remove_phase, residual);
+        eigs(matrix_dense, nev, ncv, ritz, form, side, sigma, shift_invert, compute_eigvecs, residual);
     } else if constexpr(storage == Storage::SPARSE) {
         auto matrix_sparse = MatVecSparse<Scalar, false>(matrix, L, true);
-        eigs(matrix_sparse, nev, ncv, ritz, form, side, sigma, shift_invert, compute_eigvecs, remove_phase, residual);
+        eigs(matrix_sparse, nev, ncv, ritz, form, side, sigma, shift_invert, compute_eigvecs, residual);
     }
 }
 
 template<typename MatrixProductType>
 void eig::solver::eigs(MatrixProductType &matrix, int nev, int ncv, Ritz ritz, Form form, Side side, std::optional<cx64> sigma, Shinv shift_invert,
-                       Vecs compute_eigvecs, Dephase remove_phase, typename MatrixProductType::Scalar *residual) {
+                       Vecs compute_eigvecs, typename MatrixProductType::Scalar *residual) {
     auto t_eig   = tid::tic_scope("eig");
     using Scalar = typename MatrixProductType::Scalar;
     Type type    = eig::ScalarToType<Scalar>();
-    eigs_init(matrix.rows(), nev, ncv, ritz, form, type, side, sigma, shift_invert, matrix.storage, compute_eigvecs, remove_phase, residual);
+    eigs_init(matrix.rows(), nev, ncv, ritz, form, type, side, sigma, shift_invert, matrix.storage, compute_eigvecs, residual);
     switch(config.lib.value()) {
         case Lib::ARPACK: {
             if constexpr(sfinae::is_any_v<Scalar, fp32, fp64, cx32, cx64>) {

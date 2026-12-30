@@ -2096,9 +2096,9 @@ void solver_base<Scalar>::block_h2_orthonormalize_dgks(MatrixType &Y, MatrixType
         }
     };
 
-    auto dot_fp80 = [](Eigen::Ref<VectorType> a, Eigen::Ref<VectorType> b) -> Scalar {
+    auto dot_high_precision = [](Eigen::Ref<VectorType> a, Eigen::Ref<VectorType> b) -> Scalar {
         assert(a.size() == b.size());
-        using LScalar = std::conditional_t<tenx::sfinae::is_std_complex_v<Scalar>, std::complex<long double>, long double>;
+        using LScalar = HigherPrecision<Scalar>;
         return static_cast<Scalar>(a.template cast<LScalar>().dot(b.template cast<LScalar>()));
     };
 
@@ -2135,8 +2135,8 @@ void solver_base<Scalar>::block_h2_orthonormalize_dgks(MatrixType &Y, MatrixType
         auto yj   = Y.col(j);
         auto h2yj = H2Y.col(j);
         // 2) Norm & mask‐check
-        auto normSq1 = std::real(dot_fp80(yj, h2yj));
-        auto normSq2 = std::real(dot_fp80(h2yj, yj));
+        auto normSq1 = std::real(dot_high_precision(yj, h2yj));
+        auto normSq2 = std::real(dot_high_precision(h2yj, yj));
         auto norm    = std::sqrt(std::max<RealScalar>(0, (normSq1 + normSq2) * half));
         m.Rdiag(j)   = norm;
         if(norm < m.maskTol) {
@@ -2169,14 +2169,14 @@ void solver_base<Scalar>::block_h2_orthonormalize_dgks(MatrixType &Y, MatrixType
                 auto h2yi = H2Y.col(i);
 
                 if(have(i) == 0) {
-                    normSqs(i) = std::max<RealScalar>(0, std::real(dot_fp80(yi, h2yi)));
+                    normSqs(i) = std::max<RealScalar>(0, std::real(dot_high_precision(yi, h2yi)));
                     have(i)    = 1;
                 }
 
-                // auto       proj_ij = dot_fp80(yi, h2yj);
-                RealScalar normSq  = normSqs(i);         // std::real(dot_fp80(yi, h2yi)); // yi^* H2 yj
-                Scalar     proj1   = dot_fp80(yi, h2yj); // yi^* H2 yj
-                Scalar     proj2   = dot_fp80(h2yi, yj); // (yi H2)^* yj
+                // auto       proj_ij = dot_high_precision(yi, h2yj);
+                RealScalar normSq  = normSqs(i);         // std::real(dot_high_precision(yi, h2yi)); // yi^* H2 yj
+                Scalar     proj1   = dot_high_precision(yi, h2yj); // yi^* H2 yj
+                Scalar     proj2   = dot_high_precision(h2yi, yj); // (yi H2)^* yj
                 Scalar     proj_ij = (proj1 + proj2) / (RealScalar{2} * normSq);
                 // Scalar proj_ij = proj1 ;
                 eiglog->info("(i:{:3}, j:{:3}): p1 = {:.4e} | p2 = {:.4e} | |p1-p2| = {:.4e} |yi| = {:.4e} |yj| = {:.4e} |h2yi| = {:.4e} |h2yj| = {:.4e}", i, j,
@@ -2188,7 +2188,7 @@ void solver_base<Scalar>::block_h2_orthonormalize_dgks(MatrixType &Y, MatrixType
             }
 
             // 2) Norm & mask‐check
-            auto normSq = std::real(dot_fp80(yj, h2yj));
+            auto normSq = std::real(dot_high_precision(yj, h2yj));
             auto norm   = std::sqrt(std::max<RealScalar>(0, normSq));
             if(norm <= m.maskTol) {
                 eiglog->trace("Masking column {}: normSq = {:.4e} | norm {:.4e} | maskTol = {:.4e}", j, normSq, norm, m.maskTol);
@@ -2204,7 +2204,7 @@ void solver_base<Scalar>::block_h2_orthonormalize_dgks(MatrixType &Y, MatrixType
             h2yj /= norm;
 
             // Cache diagonals for this column j (now “final” for this rep)
-            normSqs(j) = std::max<RealScalar>(0, std::real(dot_fp80(yj, h2yj)));
+            normSqs(j) = std::max<RealScalar>(0, std::real(dot_high_precision(yj, h2yj)));
         }
         m.analyze_h2_orthonormality(Y, H2Y);
         handle_masked_columns(); // Compress or randomize
@@ -2402,7 +2402,7 @@ void solver_base<Scalar>::block_h2_orthonormalize_eig(MatrixType &Y, MatrixType 
     };
 
     // using ScalarL              = std::conditional_t<tenx::sfinae::is_std_complex_v<Scalar>, std::complex<double>, double>;
-    // using ScalarL = std::conditional_t<tenx::sfinae::is_std_complex_v<Scalar>, std::complex<fp128>, fp128>;
+    // using ScalarL = HigherPrecision<Scalar>;
     // using ScalarL = std::conditional_t<tenx::sfinae::is_std_complex_v<Scalar>, std::complex<long double>, long double>;
     fMultH_t fMultH2 = [this](const Eigen::Ref<const MatrixType> &X) -> MatrixType { return this->MultH2(X); };
 
@@ -3563,7 +3563,7 @@ void solver_base<Scalar>::set_maxPrevBlocks(Eigen::Index pb) {
 template<typename Scalar>
 void solver_base<Scalar>::debug_check_H2_symmetry(int nsamples) {
     if constexpr(settings::debug_solver) {
-        using L     = std::conditional_t<tenx::sfinae::is_std_complex_v<Scalar>, std::complex<fp128>, fp128>;
+        using L     = HigherPrecision<Scalar>;
         using R     = decltype(std::real(std::declval<L>()));
         auto dot_hp = [](const VectorType &a, const VectorType &b) -> L { return (a.template cast<L>().dot(b.template cast<L>())); };
 
@@ -3589,7 +3589,7 @@ void solver_base<Scalar>::debug_check_H2_symmetry(int nsamples) {
 template<typename Scalar>
 void solver_base<Scalar>::debug_check_H2_symmetry(const MatrixType &Y, int nsamples) {
     if constexpr(settings::debug_solver) {
-        using L     = std::conditional_t<tenx::sfinae::is_std_complex_v<Scalar>, std::complex<fp128>, fp128>;
+        using L     = HigherPrecision<Scalar>;
         using R     = decltype(std::real(std::declval<L>()));
         auto dot_hp = [](const VectorType &a, const VectorType &b) -> L { return (a.template cast<L>().dot(b.template cast<L>())); };
 
@@ -3608,7 +3608,7 @@ void solver_base<Scalar>::debug_check_H2_symmetry(const MatrixType &Y, int nsamp
                     L          p1      = dot_hp(u, H2v);
                     L          p2      = dot_hp(H2u, v);
 
-                    R denom = std::max<R>(u.norm() * H2v.norm() + H2u.norm() * v.norm(), R{1e-300});
+                    R denom = std::max<R>(u.norm() * H2v.norm() + H2u.norm() * v.norm(), R(1e-300));
                     R rel   = std::abs(p1 - p2) / denom;
 
                     eiglog->info("H2 symmetry test sample {}: |u| = {:.3e} |v| = {:.3e} |H2u| = {:.3e} |H2v| = {:.3e} |p1-p2|/(|u|*|H2v| + |H2u|*|v|) = {:.3e}",
@@ -3683,7 +3683,7 @@ void solver_base<Scalar>::debug_check_H2_symmetry(const MatrixType &Y, int nsamp
 //
 //     assert(B_in.rows() == A_in.cols());
 //     assert(BK >= 1);
-//     using ScalarL = std::conditional_t<tenx::sfinae::is_std_complex_v<Scalar>, std::complex<fp128>, fp128>;
+//     using ScalarL = HigherPrecision<Scalar>;
 //
 //     // long double accumulator (no upcast of A/B storage; only the running sum is long double)
 //     Eigen::Matrix<ScalarL, Eigen::Dynamic, Eigen::Dynamic> acc(m, n);
@@ -3751,7 +3751,7 @@ void solver_base<Scalar>::debug_check_H2_symmetry(const MatrixType &Y, int nsamp
 //     auto mpo2_split = std::array<Eigen::Tensor<Scalar, 4>, 2>{mpo2.unaryExpr(get_positive), mpo2.unaryExpr(get_negative)};
 //
 //     // using ScalarL              = std::conditional_t<tenx::sfinae::is_std_complex_v<Scalar>, std::complex<double>, double>;
-//     // using ScalarL = std::conditional_t<tenx::sfinae::is_std_complex_v<Scalar>, std::complex<fp128>, fp128>;
+//     // using ScalarL = HigherPrecision<Scalar>;
 //
 //     using AccScalar = std::conditional_t<std::is_same_v<Scalar, RealScalar>, long double, std::complex<long double>>;
 //     using VectorAcc = Eigen::Matrix<AccScalar, Eigen::Dynamic, 1>;
@@ -3785,7 +3785,7 @@ void solver_base<Scalar>::debug_check_H2_symmetry(const MatrixType &Y, int nsamp
 // };
 // auto applyH2_highprecision3 = [this](const Eigen::Ref<const MatrixType> &X) -> MatrixType {
 //     using ScalarL = std::conditional_t<tenx::sfinae::is_std_complex_v<Scalar>, std::complex<long double>, long double>;
-//     // using ScalarL = std::conditional_t<tenx::sfinae::is_std_complex_v<Scalar>, std::complex<fp128>, fp128>;
+//     // using ScalarL = HigherPrecision<Scalar>;
 //     using MatrixTypeL                    = Eigen::Matrix<ScalarL, Eigen::Dynamic, Eigen::Dynamic>;
 //     const Eigen::Tensor<ScalarL, 3> envL = H2.get_envL().template cast<ScalarL>();
 //     const Eigen::Tensor<ScalarL, 3> envR = H2.get_envR().template cast<ScalarL>();

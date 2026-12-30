@@ -7,9 +7,9 @@
 
 using namespace eig;
 
-int eig::solver::whegvd_eigen(cx128 *matrixA, cx128 *matrixB, size_type L) {
-    eig::log->trace("Starting eig whegvd_eigen");
-    using Scalar = cx128;
+int eig::solver::hegvd_eigen(Cplx *matrixA, Cplx *matrixB, size_type L) {
+    eig::log->trace("Starting eig hegvd_eigen");
+    using Scalar = Cplx;
     using Real   = typename Eigen::NumTraits<Scalar>::Real;
     // using Cplx       = std::complex<Real>;
     using MatrixType = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic>;
@@ -39,7 +39,7 @@ int eig::solver::whegvd_eigen(cx128 *matrixA, cx128 *matrixB, size_type L) {
             evecs_map      = solver.eigenvectors();
         }
     } else {
-        throw std::runtime_error("Eigen whegvd_eigen failed with error: " + std::to_string(solver.info()));
+        throw std::runtime_error("Eigen hegvd_eigen failed with error: " + std::to_string(solver.info()));
     }
 
     auto t_total               = std::chrono::high_resolution_clock::now();
@@ -51,7 +51,7 @@ int eig::solver::whegvd_eigen(cx128 *matrixA, cx128 *matrixB, size_type L) {
     result.meta.nev_converged  = n;
     result.meta.n              = L;
     result.meta.form           = Form::SYMM;
-    result.meta.type           = Type::CX128;
+    result.meta.type           = ScalarToType<Scalar>();
     result.meta.time_prep      = std::chrono::duration<double>(t_prep - t_start).count();
     result.meta.time_total     = std::chrono::duration<double>(t_total - t_start).count();
 

@@ -33,7 +33,6 @@ namespace eig {
     enum class Preconditioner { NONE, JACOBI, SOLVE };
     enum class Storage { DENSE, SPARSE, MPS }; // Eigen Dense or Sparse, or std::vector for container
     enum class Shinv { ON, OFF };
-    enum class Dephase { ON, OFF };
     enum class Vecs { ON, OFF };
 
     enum class PrimmeMethod {
@@ -182,11 +181,11 @@ namespace eig {
         if constexpr(std::is_same_v<Scalar, fp32>) return eig::Type::FP32;
         if constexpr(std::is_same_v<Scalar, fp64>) return eig::Type::FP64;
         if constexpr(std::is_same_v<Scalar, fp80>) return eig::Type::FP80;
-        if constexpr(std::is_same_v<Scalar, fp128>) return eig::Type::FP128;
+        if constexpr(::sfinae::is_fp128_v<Scalar>) return eig::Type::FP128;
         if constexpr(std::is_same_v<Scalar, cx32>) return eig::Type::CX32;
         if constexpr(std::is_same_v<Scalar, cx64>) return eig::Type::CX64;
         if constexpr(std::is_same_v<Scalar, cx80>) return eig::Type::CX80;
-        if constexpr(std::is_same_v<Scalar, cx128>) return eig::Type::CX128;
+        if constexpr(::sfinae::is_cx128_v<Scalar>) return eig::Type::CX128;
         throw std::logic_error("Not a valid Scalar for eig::Type");
     }
 

@@ -546,8 +546,7 @@ std::pair<MatrixType<T>, VectorReal<T>> subspace::find_subspace_lapack(const Ten
 
     // Create a solver and diagonalize the local effective Hamiltonian
     eig::solver solver;
-    solver.eig<eig::Form::SYMM>(effective_hamiltonian.data(), effective_hamiltonian.dimension(0), eig::Vecs::ON, eig::Dephase::OFF);
-    //    solver.eig(effective_hamiltonian.data(), effective_hamiltonian.dimension(0), 'I', 1, 1, 0.0, 1.0, 1, eig::Vecs::ON, eig::Dephase::OFF);
+    solver.eig<eig::Form::SYMM>(effective_hamiltonian.data(), effective_hamiltonian.dimension(0), eig::Vecs::ON);
 
     tools::log->debug("Finished eigensolver -- reason: Full diagonalization");
 

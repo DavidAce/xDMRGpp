@@ -6,7 +6,7 @@ add_source_target(xdmrg++-math-eig-eigsmpo
         solver_lanczos/solver_lanczos.inst.cpp.in
         solver_lobpcg/solver_lobpcg.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
 
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags

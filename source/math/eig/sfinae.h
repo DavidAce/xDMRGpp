@@ -1,4 +1,8 @@
 #pragma once
+#include <concepts>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 #include <complex>
 namespace eig::sfinae {
     template<class>
@@ -23,15 +27,6 @@ namespace eig::sfinae {
 
     template<typename T>
     concept is_std_complex_v = is_specialization_v<T, std::complex>;
-
-    template<typename T>
-    concept is_single_prec_v = type_is<T, fp32> or type_is<T, cx32>;
-
-    template<typename T>
-    concept is_double_prec_v = type_is<T, fp64> or type_is<T, cx64>;
-
-    template<typename T>
-    concept is_quadruple_prec_v = type_is<T, fp128> or type_is<T, cx128>;
 
     template<typename T>
     constexpr auto type_name() {

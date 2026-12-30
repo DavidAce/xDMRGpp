@@ -1,0 +1,8 @@
+template void eig::solver::eig<eig::Form::SYMM>(@SCALAR@ *matrix, size_type, Vecs);
+template void eig::solver::eig<eig::Form::NSYM>(@SCALAR@ *matrix, size_type, Vecs);
+
+template void eig::solver::eig<eig::Form::SYMM>(@SCALAR@ *matrixA, @SCALAR@ *matrixB, size_type, Vecs);
+template void eig::solver::eig<eig::Form::NSYM>(@SCALAR@ *matrixA, @SCALAR@ *matrixB, size_type, Vecs);
+
+template void eig::solver::eig<eig::Form::SYMM>(@SCALAR@ *matrix, size_type, char, int, int, ::sfinae::Real<@SCALAR@>, ::sfinae::Real<@SCALAR@>, Vecs);
+template void eig::solver::eig<eig::Form::SYMM>(@SCALAR@ *matrixA, @SCALAR@ *matrixB, size_type, char, int, int, ::sfinae::Real<@SCALAR@>, ::sfinae::Real<@SCALAR@>, Vecs);

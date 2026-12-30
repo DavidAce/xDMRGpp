@@ -34,7 +34,6 @@ namespace eig {
         std::optional<cx64>    sigma           = std::nullopt; // Sigma value for eigenvalue shift and shift-invert mode. Finds eigenvalues at the value "sigma"
         std::optional<Shinv>   shift_invert    = std::nullopt; // To find interior solutions. https://docs.scipy.org/doc/scipy/reference/tutorial/arpack.html
         std::optional<Vecs>    compute_eigvecs = std::nullopt;
-        std::optional<Dephase> remove_phase    = std::nullopt;
 
         struct init_t {
             void *ptr = nullptr; // Points to the initial guess for an eigenvector

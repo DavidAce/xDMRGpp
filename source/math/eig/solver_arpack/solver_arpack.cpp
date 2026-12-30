@@ -69,6 +69,7 @@
 #else
     #error Could not include arpack headers correctly
 #endif
+#include "solver_arpack.inst.inc"
 
 namespace tc = sfinae;
 using namespace eig;
@@ -170,9 +171,9 @@ void eig::solver_arpack<MatrixType>::eigs_nsym_rc() {
 template<typename MatrixType>
 void eig::solver_arpack<MatrixType>::eigs_comp() {
     if constexpr(sfinae::is_any_v<Scalar, cx32, cx64>) {
-        using Real = typename Scalar::value_type;
-        ARCompStdEig<Real, MatrixType> solver(matrix.rows(), nev_internal, &matrix, &MatrixType::MultAx, config.get_ritz_string().data(), ncv_internal,
-                                              static_cast<Real>(config.tol.value()), config.maxIter.value(), residual);
+        using RealScalar = typename Scalar::value_type;
+        ARCompStdEig<RealScalar, MatrixType> solver(matrix.rows(), nev_internal, &matrix, &MatrixType::MultAx, config.get_ritz_string().data(), ncv_internal,
+                                              static_cast<RealScalar>(config.tol.value()), config.maxIter.value(), residual);
         find_solution(solver, config.maxNev.value());
         copy_solution(solver);
     } else {
@@ -183,8 +184,8 @@ void eig::solver_arpack<MatrixType>::eigs_comp() {
 template<typename MatrixType>
 void eig::solver_arpack<MatrixType>::eigs_comp_rc() {
     if constexpr(sfinae::is_any_v<Scalar, cx32, cx64>) {
-        using Real = typename Scalar::value_type;
-        ARrcCompStdEig<Real> solver(matrix.rows(), nev_internal, config.get_ritz_string().data(), ncv_internal, static_cast<Real>(config.tol.value()),
+        using RealScalar = typename Scalar::value_type;
+        ARrcCompStdEig<RealScalar> solver(matrix.rows(), nev_internal, config.get_ritz_string().data(), ncv_internal, static_cast<RealScalar>(config.tol.value()),
                                     safe_cast<int>(config.maxIter.value()), residual, true);
         find_solution_rc(solver);
         copy_solution(solver);
@@ -197,7 +198,7 @@ template<typename MatrixType>
 template<typename Derived>
 void eig::solver_arpack<MatrixType>::find_solution(Derived &solver, int nev) {
     using ShiftType = decltype(solver.GetShift());
-    using Real      = decltype(std::real(std::declval<ShiftType>()));
+    using ShiftReal      = decltype(std::real(std::declval<ShiftType>()));
     // Start by preparing the matrix for solving. Apply shifts, do inversion/factorization and then compress
     {
         auto t_prep = tid::tic_scope("prep");
@@ -215,10 +216,10 @@ void eig::solver_arpack<MatrixType>::find_solution(Derived &solver, int nev) {
                         matrix.FactorOP();
                         if constexpr(sfinae::is_std_complex_v<ShiftType>) {
                             auto sig =
-                                std::complex<Real>(static_cast<Real>(std::real(config.sigma.value())), static_cast<Real>(std::imag(config.sigma.value())));
+                                std::complex<ShiftReal>(static_cast<ShiftReal>(std::real(config.sigma.value())), static_cast<ShiftReal>(std::imag(config.sigma.value())));
                             solver.SetShiftInvertMode(sig, &matrix, &MatrixType::MultOPv);
                         } else {
-                            auto sig = static_cast<Real>(std::real(config.sigma.value()));
+                            auto sig = static_cast<ShiftReal>(std::real(config.sigma.value()));
                             solver.SetShiftInvertMode(sig, &matrix, &MatrixType::MultOPv);
                         }
                     }
@@ -302,7 +303,7 @@ template<typename MatrixType>
 template<typename Derived>
 void eig::solver_arpack<MatrixType>::find_solution_rc(Derived &solver) {
     using ShiftType = decltype(solver.GetShift());
-    using Real      = decltype(std::real(std::declval<ShiftType>()));
+    using ShiftReal      = decltype(std::real(std::declval<ShiftType>()));
 
     auto t_arpack = tid::tic_scope("arpack");
     // Start by prepare the matrix for solving. Apply shifts, do inversion/factorization and then compress
@@ -322,10 +323,10 @@ void eig::solver_arpack<MatrixType>::find_solution_rc(Derived &solver) {
                         matrix.FactorOP();
                         if constexpr(sfinae::is_std_complex_v<ShiftType>) {
                             auto sig =
-                                std::complex<Real>(static_cast<Real>(std::real(config.sigma.value())), static_cast<Real>(std::imag(config.sigma.value())));
+                                std::complex<ShiftReal>(static_cast<ShiftReal>(std::real(config.sigma.value())), static_cast<ShiftReal>(std::imag(config.sigma.value())));
                             solver.SetShiftInvertMode(sig);
                         } else {
-                            auto sig = static_cast<Real>(std::real(config.sigma.value()));
+                            auto sig = static_cast<ShiftReal>(std::real(config.sigma.value()));
                             solver.SetShiftInvertMode(sig);
                         }
                     }
@@ -471,18 +472,9 @@ void eig::solver_arpack<MatrixType>::copy_solution(Derived &solver) {
     if(result.meta.eigvals_found) {
         if constexpr(eigval_has_imag_separately) {
             eig::log->trace("Copying eigenvalues from separate real and imaginary buffers");
-            if constexpr(std::is_same_v<eigval_real, fp32>) {
-                result.eigvals_imag_fp32.resize(eigvalsize_t);
-                result.eigvals_real_fp32.resize(eigvalsize_t);
-                std::copy(solver.RawEigenvaluesImag(), solver.RawEigenvaluesImag() + eigvalsize, result.eigvals_imag_fp32.begin());
-                std::copy(solver.RawEigenvaluesReal(), solver.RawEigenvaluesReal() + eigvalsize, result.eigvals_real_fp32.begin());
-            }
-            if constexpr(std::is_same_v<eigval_real, fp64>) {
-                result.eigvals_imag_fp64.resize(eigvalsize_t);
-                result.eigvals_real_fp64.resize(eigvalsize_t);
-                std::copy(solver.RawEigenvaluesImag(), solver.RawEigenvaluesImag() + eigvalsize, result.eigvals_imag_fp64.begin());
-                std::copy(solver.RawEigenvaluesReal(), solver.RawEigenvaluesReal() + eigvalsize, result.eigvals_real_fp64.begin());
-            }
+            static_assert(std::same_as<eigval_real, Real>);
+            result.eigvals_imag.assign(solver.RawEigenvaluesImag(), solver.RawEigenvaluesImag() + eigvalsize);
+            result.eigvals_real.assign(solver.RawEigenvaluesReal(), solver.RawEigenvaluesReal() + eigvalsize);
         }
         if constexpr(eigval_is_real) {
             if(not solver.EigenvaluesFound()) throw std::runtime_error("Eigenvalues were not found");
@@ -561,8 +553,6 @@ void eig::solver_arpack<MatrixType>::compute_residual_norms() {
         result.meta.residual_norms[static_cast<size_t>(i)] = static_cast<double>((Av - v * eigvals[static_cast<size_t>(i)]).norm());
     }
 }
-
-#include "solver_arpack.inst.inc"
 
 #if defined(__clang__)
     // turn the warnings back on

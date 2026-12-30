@@ -7,9 +7,9 @@
 
 using namespace eig;
 
-int eig::solver::wheevd_eigen(cx128 *matrix, size_type L) {
+int eig::solver::heevd_eigen(Cplx *matrix, size_type L) {
     eig::log->trace("Starting eig qsyevd");
-    using Scalar = cx128;
+    using Scalar = Cplx;
     using Real   = typename Eigen::NumTraits<Scalar>::Real;
     // using Cplx       = std::complex<Real>;
     using MatrixType = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic>;
@@ -50,7 +50,7 @@ int eig::solver::wheevd_eigen(cx128 *matrix, size_type L) {
     result.meta.nev_converged  = n;
     result.meta.n              = L;
     result.meta.form           = Form::SYMM;
-    result.meta.type           = Type::CX128;
+    result.meta.type           = ScalarToType<Scalar>();
     result.meta.time_prep      = std::chrono::duration<double>(t_prep - t_start).count();
     result.meta.time_total     = std::chrono::duration<double>(t_total - t_start).count();
 

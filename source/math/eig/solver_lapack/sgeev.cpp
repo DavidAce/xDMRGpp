@@ -8,8 +8,8 @@
 int eig::solver::sgeev(fp32 *matrix, size_type L) {
     eig::log->trace("Starting eig_sgeev (non-optimized)");
     auto  t_start      = std::chrono::high_resolution_clock::now();
-    auto &eigvals_real = result.eigvals_real_fp32;
-    auto &eigvals_imag = result.eigvals_imag_fp32;
+    auto &eigvals_real = result.eigvals_real;
+    auto &eigvals_imag = result.eigvals_imag;
     eigvals_real.resize(safe_cast<size_t>(L));
     eigvals_imag.resize(safe_cast<size_t>(L));
     const bool compute_vectors = config.compute_eigvecs == Vecs::ON;
@@ -48,19 +48,10 @@ int eig::solver::sgeev(fp32 *matrix, size_type L) {
         throw std::runtime_error("LAPACK sgeev failed with error: " + std::to_string(info));
     }
 
-    auto &eigvals  = result.eigvals_cx32;
-    auto &eigvecsR = result.eigvecsR_cx32;
-    auto &eigvecsL = result.eigvecsL_cx32;
-    eigvals.resize(safe_cast<size_t>(L));
-
-    // Copy eigenvalues
-    for(size_t i = 0; i < safe_cast<size_t>(L); i++) eigvals[i] = cx32(eigvals_real[i], eigvals_imag[i]);
-    // Release real/imag parts
-    eigvals_real.clear();
-    eigvals_imag.clear();
+    const auto &eigvals = result.get_eigvals<Cplx>();
     if(compute_vectors) {
-        internal::lapack_interface::unpack_geev_vectors(eigvals, eigvecsR_tmp, eigvecsR);
-        internal::lapack_interface::unpack_geev_vectors(eigvals, eigvecsL_tmp, eigvecsL);
+        internal::lapack_interface::unpack_geev_vectors(eigvals, eigvecsR_tmp, result.eigvecsR_cplx);
+        internal::lapack_interface::unpack_geev_vectors(eigvals, eigvecsL_tmp, result.eigvecsL_cplx);
     }
     return info;
 }
