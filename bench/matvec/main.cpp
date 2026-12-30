@@ -63,7 +63,7 @@ int main() {
     settings::threading::num_threads = 1;
     settings::configure_threads();
 
-    using real = double;
+    using real = Real;
     constexpr long d     = 2;
     constexpr long m     = 12;
     constexpr long chiL  = 128;

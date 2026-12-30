@@ -23,15 +23,15 @@ void test() {
     if(h5pp::fs::exists(filename)) {
         h5pp::File h5file(filename, h5pp::FileAccess::READONLY, 2);
         for(const auto &svd_group : h5file.findGroups("svd_lapacke")) {
-            auto U_original               = h5file.dataset(fmt::format("{}/U", svd_group)).read<Eigen::MatrixXcd>();
-            auto S_original               = h5file.dataset(fmt::format("{}/S", svd_group)).read<Eigen::VectorXcd>();
-            auto V_original               = h5file.dataset(fmt::format("{}/VT", svd_group)).read<Eigen::MatrixXcd>();
-            auto A                        = h5file.dataset(fmt::format("{}/A", svd_group)).read<Eigen::MatrixXcd>();
+            auto U_original               = h5file.dataset(fmt::format("{}/U", svd_group)).read<Eigen::MatrixX<Cplx>>();
+            auto S_original               = h5file.dataset(fmt::format("{}/S", svd_group)).read<Eigen::VectorX<Cplx>>();
+            auto V_original               = h5file.dataset(fmt::format("{}/VT", svd_group)).read<Eigen::MatrixX<Cplx>>();
+            auto A                        = h5file.dataset(fmt::format("{}/A", svd_group)).read<Eigen::MatrixX<Cplx>>();
             auto rows                     = A.rows();
             auto cols                     = A.cols();
             auto rank_max                 = h5file.attribute("rank_max", svd_group).read<long>();
             svd_settings.truncation_limit = h5file.attribute("threshold", svd_group).read<double>();
-            Eigen::MatrixXcd S_mat(rank_max, 4);
+            Eigen::MatrixX<Cplx> S_mat(rank_max, 4);
             S_mat.setZero();
             {
                 svd_settings.svd_lib  = svd::lib::eigen;
@@ -87,10 +87,10 @@ TEST_CASE("Singular value decomposition in Eigen and Lapacke", "[svd]") {
         if(h5pp::fs::exists(filename)) {
             h5pp::File h5file(filename, h5pp::FileAccess::READONLY, 2);
             for(const auto &svd_group : h5file.findGroups("svd_")) {
-                auto U_original = h5file.dataset(fmt::format("{}/U", svd_group)).read<Eigen::MatrixXcd>();
-                auto S_original = h5file.dataset(fmt::format("{}/S", svd_group)).read<Eigen::VectorXcd>();
-                auto V_original = h5file.dataset(fmt::format("{}/V", svd_group)).read<Eigen::MatrixXcd>();
-                auto A          = h5file.dataset(fmt::format("{}/A", svd_group)).read<Eigen::MatrixXcd>();
+                auto U_original = h5file.dataset(fmt::format("{}/U", svd_group)).read<Eigen::MatrixX<Cplx>>();
+                auto S_original = h5file.dataset(fmt::format("{}/S", svd_group)).read<Eigen::VectorX<Cplx>>();
+                auto V_original = h5file.dataset(fmt::format("{}/V", svd_group)).read<Eigen::MatrixX<Cplx>>();
+                auto A          = h5file.dataset(fmt::format("{}/A", svd_group)).read<Eigen::MatrixX<Cplx>>();
                 fmt::print("S original \n{}\n", linalg::matrix::to_string(S_original, 16));
 
                 svd_settings.rank_max         = h5file.attribute("rank_max", svd_group).read<long>();

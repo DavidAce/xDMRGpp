@@ -26,10 +26,10 @@ void bench() {
             auto rank_max = std::min({rows, cols});
             if(rank_max < 1000) continue;
             //            tools::log->info("A_dims: {}", A_dims);
-            auto A_file = h5file.dataset(fmt::format("svd_{}/A_cplx", idx)).read<Eigen::MatrixXcd>();
-            //            auto U_file  = h5file.readDataset<Eigen::MatrixXcd>(fmt::format("svd_{}/U_cplx", idx));
+            auto A_file = h5file.dataset(fmt::format("svd_{}/A_cplx", idx)).read<Eigen::MatrixX<Cplx>>();
+            //            auto U_file  = h5file.readDataset<Eigen::MatrixX<Cplx>>(fmt::format("svd_{}/U_cplx", idx));
             auto S_file = h5file.dataset(fmt::format("svd_{}/S", idx)).read<Eigen::VectorXd>();
-            //            auto VT_file = h5file.readDataset<Eigen::MatrixXcd>(fmt::format("svd_{}/VT_cplx", idx));
+            //            auto VT_file = h5file.readDataset<Eigen::MatrixX<Cplx>>(fmt::format("svd_{}/VT_cplx", idx));
 
             svd_settings.rank_max         = rank_max;
             svd_settings.truncation_limit = 1e-5;
@@ -50,7 +50,7 @@ void bench() {
                 auto        t_lapack = tid::tic_scope("lapack");
                 auto [U, S, VT]      = svd.do_svd(A_file);
                 t_lapack.toc();
-                auto A_gesdd = Eigen::MatrixXcd{U * S.asDiagonal() * VT};
+                auto A_gesdd = Eigen::MatrixX<Cplx>{U * S.asDiagonal() * VT};
                 gesddNorm    = S.norm();
                 gesddRank    = svd.get_rank();
                 gesddTrc     = svd.get_truncation_error();
@@ -64,7 +64,7 @@ void bench() {
                 auto        t_rsvd    = tid::tic_scope("rsvd");
                 svd::solver svd(svd_settings);
                 auto [U_, S_, VT_]    = svd.do_svd(A_file);
-                auto   Y              = Eigen::VectorXd(S_.real().array().log());
+                auto   Y              = Eigen::VectorXd(S_.real().cast<double>().array().log());
                 auto   X              = num::range<double>(0, Y.size());
                 auto   fit            = fit::log_stretched(X, Y, {1.0, 0.1, 1.0});
                 auto   C              = fit.coeffs[0];
@@ -84,7 +84,7 @@ void bench() {
                 gersvdNorm  = S.norm();
                 gersvdRank  = svd2.get_rank();
                 gersvdTrc   = svd2.get_truncation_error();
-                auto A_rsvd = Eigen::MatrixXcd{U * S.asDiagonal() * VT};
+                auto A_rsvd = Eigen::MatrixX<Cplx>{U * S.asDiagonal() * VT};
                 gersvdErr   = Rsvd::relativeFrobeniusNormError(A_file, A_rsvd);
             }
             //            {
@@ -96,16 +96,16 @@ void bench() {
             //                auto                   m_randomEngine = rnd::internal::rng;
             //                const Eigen::Index     matrixShortSize{std::min(A_file.rows(), A_file.cols())};
             //                const Eigen::Index     rangeApproximationDim{std::min(matrixShortSize, rank + oversamples)};
-            //                const Eigen::MatrixXcd q =
-            //                    (numIter == 0U) ? Rsvd::Internal::singleShot<Eigen::MatrixXcd, pcg64>(A_file, rangeApproximationDim, m_randomEngine)
-            //                                    : Rsvd::Internal::RandomizedSubspaceIterations<Eigen::MatrixXcd, pcg64,
+            //                const Eigen::MatrixX<Cplx> q =
+            //                    (numIter == 0U) ? Rsvd::Internal::singleShot<Eigen::MatrixX<Cplx>, pcg64>(A_file, rangeApproximationDim, m_randomEngine)
+            //                                    : Rsvd::Internal::RandomizedSubspaceIterations<Eigen::MatrixX<Cplx>, pcg64,
             //                                    Rsvd::SubspaceIterationConditioner::None>::compute(
             //                                          A_file, rangeApproximationDim, numIter, m_randomEngine);
             //
             //                const auto b = q.adjoint() * A_file;
             //                //    Eigen::JacobiSVD<MatrixType> svd(b, Eigen::ComputeThinU | Eigen::ComputeThinV);
-            //                Eigen::BDCSVD<Eigen::MatrixXcd> eigen_svd(b, Eigen::ComputeThinU | Eigen::ComputeThinV);
-            //                Eigen::MatrixXcd                U, VT;
+            //                Eigen::BDCSVD<Eigen::MatrixX<Cplx>> eigen_svd(b, Eigen::ComputeThinU | Eigen::ComputeThinV);
+            //                Eigen::MatrixX<Cplx>                U, VT;
             //                Eigen::VectorXd                 S;
             //                U.noalias() = q * eigen_svd.matrixU().leftCols(rank);
             //                S           = eigen_svd.singularValues().head(rank);

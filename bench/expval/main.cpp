@@ -315,7 +315,6 @@ int main() {
     fmt::print("Compiler flags {}\n", env::build::compiler_flags);
     settings::threading::num_threads = 8;
     settings::configure_threads();
-    using fp64 = double;
     // using cplx = std::complex<double>;
     long sites = 2;
     long d     = 2 << (sites - 1);
@@ -335,15 +334,15 @@ int main() {
     tools::log->info("__builtin_cpu_is(znver4)           : {}", __builtin_cpu_is("znver4"));
     // tools::log->info("__builtin_cpu_is(znver5)            : {}", __builtin_cpu_is("znver5"));
 
-    auto mps_enL = Eigen::Tensor<fp64, 4>(d, chiR, chiR, m);
-    auto res     = Eigen::Tensor<fp64, 3>(d, chiL, chiR);
-    auto mps     = Eigen::Tensor<fp64, 3>(d, chiL, chiR);
-    auto mps_shf = Eigen::Tensor<fp64, 3>(chiR, d, chiL);
-    auto mpo     = Eigen::Tensor<fp64, 4>(m, m, d, d);
-    auto enL     = Eigen::Tensor<fp64, 3>(chiL, chiL, m);
-    auto enR     = Eigen::Tensor<fp64, 3>(chiR, chiR, m);
-    auto mpo_shf = Eigen::Tensor<fp64, 4>(2, 2, m, m);
-    // auto mpo_shf = Eigen::Tensor<fp64, 4>(d, d, m, m);
+    auto mps_enL = Eigen::Tensor<Real, 4>(d, chiR, chiR, m);
+    auto res     = Eigen::Tensor<Real, 3>(d, chiL, chiR);
+    auto mps     = Eigen::Tensor<Real, 3>(d, chiL, chiR);
+    auto mps_shf = Eigen::Tensor<Real, 3>(chiR, d, chiL);
+    auto mpo     = Eigen::Tensor<Real, 4>(m, m, d, d);
+    auto enL     = Eigen::Tensor<Real, 3>(chiL, chiL, m);
+    auto enR     = Eigen::Tensor<Real, 3>(chiR, chiR, m);
+    auto mpo_shf = Eigen::Tensor<Real, 4>(2, 2, m, m);
+    // auto mpo_shf = Eigen::Tensor<Real, 4>(d, d, m, m);
     mps.setRandom();
     mps_shf.setRandom();
     // mpo.setRandom();
@@ -352,7 +351,7 @@ int main() {
     mpo_shf.setRandom();
     tools::log->info("mps dims: {} | size: {}", mps.dimensions(), mps.size());
     // tools::log->info("mpo dims: {}", mpo.dimensions());
-    auto mpos_shf = std::vector<Eigen::Tensor<fp64, 4>>(safe_cast<size_t>(sites), mpo_shf);
+    auto mpos_shf = std::vector<Eigen::Tensor<Real, 4>>(safe_cast<size_t>(sites), mpo_shf);
 
     {
         ankerl::nanobench::Bench().warmup(4).epochs(4).minEpochIterations(10).run("tools::common::contraction::matrix_vector_product", [&] {
@@ -428,11 +427,11 @@ int main() {
     }
 
     {
-        // auto res = Eigen::Tensor<fp64, 3>(chiL, d, chiR);
-        // auto mps = Eigen::Tensor<fp64, 3>(chiL, d, chiR);
-        // auto mpo = Eigen::Tensor<fp64, 4>(m, m, d, d);
-        // auto enL = Eigen::Tensor<fp64, 3>(chiL, m, chiL);
-        // auto enR = Eigen::Tensor<fp64, 3>(chiR, m, chiR);
+        // auto res = Eigen::Tensor<Real, 3>(chiL, d, chiR);
+        // auto mps = Eigen::Tensor<Real, 3>(chiL, d, chiR);
+        // auto mpo = Eigen::Tensor<Real, 4>(m, m, d, d);
+        // auto enL = Eigen::Tensor<Real, 3>(chiL, m, chiL);
+        // auto enR = Eigen::Tensor<Real, 3>(chiR, m, chiR);
         //
         // mps.setRandom();
         // mpo.setRandom();

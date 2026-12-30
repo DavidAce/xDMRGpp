@@ -29,7 +29,7 @@ TEST_CASE("Singular value decomposition in Eigen and Lapacke", "[svd]") {
                 auto size = dims[0] * dims[1] * dims[2];
                 if(size < 131072) continue;
 
-                auto multisite_tensor = h5file.dataset(multisite_tensor_name).read<Eigen::Tensor<std::complex<double>, 3>>();
+                auto multisite_tensor = h5file.dataset(multisite_tensor_name).read<Eigen::Tensor<Cplx, 3>>();
 
                 auto spin_dims         = h5file.attribute("spin_dims", multisite_tensor_name).read<std::vector<long>>();
                 auto positions         = h5file.attribute("positions", multisite_tensor_name).read<std::vector<size_t>>();
@@ -42,12 +42,12 @@ TEST_CASE("Singular value decomposition in Eigen and Lapacke", "[svd]") {
                     svd_settings.svd_lib = svd::lib::eigen;
                     svd_settings.svd_rtn = svd::rtn::gersvd;
                     auto t_eig           = tid::tic_scope("eig");
-                    auto mps_list_eig    = tools::common::split::split_mps<cx64>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
+                    auto mps_list_eig    = tools::common::split::split_mps<Cplx>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
                 }
                 {
                     svd_settings.svd_lib = svd::lib::lapack;
                     auto t_eig           = tid::tic_scope("lpk");
-                    auto mps_list_lpk    = tools::common::split::split_mps<cx64>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
+                    auto mps_list_lpk    = tools::common::split::split_mps<Cplx>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
                 }
 
                 // Test what happens if center_position is now the same as positions.front()
@@ -56,12 +56,12 @@ TEST_CASE("Singular value decomposition in Eigen and Lapacke", "[svd]") {
                     svd_settings.svd_lib = svd::lib::eigen;
                     svd_settings.svd_rtn = svd::rtn::gersvd;
                     auto t_eig           = tid::tic_scope("eigA");
-                    auto mps_list_eig    = tools::common::split::split_mps<cx64>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
+                    auto mps_list_eig    = tools::common::split::split_mps<Cplx>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
                 }
                 {
                     svd_settings.svd_lib = svd::lib::lapack;
                     auto t_eig           = tid::tic_scope("lpkA");
-                    auto mps_list_lpk    = tools::common::split::split_mps<cx64>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
+                    auto mps_list_lpk    = tools::common::split::split_mps<Cplx>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
                 }
 
                 // Test what happens if center_position is now the same as positions.back()
@@ -70,12 +70,12 @@ TEST_CASE("Singular value decomposition in Eigen and Lapacke", "[svd]") {
                     svd_settings.svd_lib = svd::lib::eigen;
                     svd_settings.svd_rtn = svd::rtn::gersvd;
                     auto t_eig           = tid::tic_scope("eigB");
-                    auto mps_list_eig    = tools::common::split::split_mps<cx64>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
+                    auto mps_list_eig    = tools::common::split::split_mps<Cplx>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
                 }
                 {
                     svd_settings.svd_lib = svd::lib::lapack;
                     auto t_eig           = tid::tic_scope("lpkB");
-                    auto mps_list_lpk    = tools::common::split::split_mps<cx64>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
+                    auto mps_list_lpk    = tools::common::split::split_mps<Cplx>(multisite_tensor, spin_dims, positions, center_position, svd_settings);
                 }
 
                 tools::log->info("eig +{:8.2e} {:8.2e} | lpk +{:8.2e} {:8.2e} | eigA +{:8.2e} {:8.2e} | lpkA +{:8.2e} {:8.2e} | eigB +{:8.2e} {:8.2e} | lpkB "

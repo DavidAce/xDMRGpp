@@ -17,6 +17,7 @@
 #include <Eigen/Core>
 #include <fmt/core.h>
 #include <fmt/format.h>
+#include <fmt/ranges.h>
 #include <limits>
 #include <map>
 #include <ranges>
@@ -239,7 +240,7 @@ int main(int argc, char **argv) {
     long                                          wR         = 12;
     std::size_t                                   epochs     = 5;
     std::size_t                                   iterations = 50;
-    std::string                                   dtype      = "fp64";
+    std::string                                   dtype      = "fp" + std::to_string(DMRG_NOMINAL_PRECISION);
     std::string                                   gpu_id     = "auto";
     std::map<std::string, GpuPolicy, std::less<>> gpu_policy_map{{"ON", GpuPolicy::ON}, {"OFF", GpuPolicy::OFF}, {"TRY", GpuPolicy::TRY}};
     std::vector<std::string>                      backends{"auto", "eigen", "tblis", "x2", "cutensor"};

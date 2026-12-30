@@ -32,12 +32,12 @@ int main(int argc, char *argv[]) {
     settings::timer::level = tid::highest;
     auto t_bench           = tid::tic_scope("fLBIT");
 
-    using cplx = std::complex<double>;
+    using cplx = Cplx;
     using op_t = Eigen::Tensor<cplx, 2>;
     fmt::print("Compiler flags {}\n", env::build::compiler_flags);
 
     auto                      h5svd = h5pp::File(filepath, h5pp::FileAccess::READONLY);
-    StateFinite<cx64>         state;
+    StateFinite<Cplx>         state;
     AlgorithmStatus           status;
     std::vector<qm::SwapGate> gates;
 

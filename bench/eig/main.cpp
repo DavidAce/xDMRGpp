@@ -45,12 +45,12 @@ std::string solve(const eig::settings &config, const h5pp::File &h5file, std::st
                           time, dims);
     }
 
-    Eigen::Tensor<fp64, 3> mps   = h5file.dataset(fmt::format("{}/mps", group)).read<Eigen::Tensor<cx64, 3>>().real();
-    auto                   mpo2  = h5file.dataset(fmt::format("{}/mpo2", group)).read<Eigen::Tensor<fp64, 4>>();
-    auto                   envL2 = h5file.dataset(fmt::format("{}/envL2", group)).read<Eigen::Tensor<fp64, 3>>();
-    auto                   envR2 = h5file.dataset(fmt::format("{}/envR2", group)).read<Eigen::Tensor<fp64, 3>>();
+    Eigen::Tensor<Real, 3> mps   = h5file.dataset(fmt::format("{}/mps", group)).read<Eigen::Tensor<Cplx, 3>>().real();
+    auto                   mpo2  = h5file.dataset(fmt::format("{}/mpo2", group)).read<Eigen::Tensor<Real, 4>>();
+    auto                   envL2 = h5file.dataset(fmt::format("{}/envL2", group)).read<Eigen::Tensor<Real, 3>>();
+    auto                   envR2 = h5file.dataset(fmt::format("{}/envR2", group)).read<Eigen::Tensor<Real, 3>>();
 
-    auto ham2 = MatVecMPO<double>(envL2, envR2, mpo2);
+    auto ham2 = MatVecMPO<Real>(envL2, envR2, mpo2);
     auto dims = ham2.get_shape_mps();
 
     eig::solver s;
@@ -64,7 +64,7 @@ std::string solve(const eig::settings &config, const h5pp::File &h5file, std::st
         FMT_STRING("Result: method {:<32} | {:^10} | nev {:>3} | ncv {:>3} | tol {:8.2e} | iter {:>5} | op {:>5} | mv {:>7} | Found {:<5} | "
                                    "rnorm {:8.2e} | var {:>12.6e} | time {:>10.3f} s | t/op {:>10.3f} ms | t/mv {:>10.3f} ms | dims {}"),
         eig::MethodToString(config.primme_method.value()), group, s.config.maxNev.value(), s.config.maxNcv.value(), s.config.tol.value(),
-        s.result.meta.iter, s.result.meta.num_op, s.result.meta.num_mv, s.result.meta.eigvecsR_found, rnorm, s.result.get_eigvals<fp64>()[0],
+        s.result.meta.iter, s.result.meta.num_op, s.result.meta.num_mv, s.result.meta.eigvecsR_found, rnorm, s.result.get_eigvals<Real>()[0],
         s.result.meta.time_total, s.result.meta.time_total * 1000.0 / static_cast<double>(s.result.meta.num_op),
         s.result.meta.time_total * 1000.0 / static_cast<double>(s.result.meta.num_mv), dims);
 
@@ -120,7 +120,7 @@ int main() {
     configs[0].loglevel                    = 2;
     configs[0].primme_method               = eig::PrimmeMethod::PRIMME_GD_Olsen_plusK; // eig::PrimmeMethod::PRIMME_JDQMR;
 
-    //    configs[0].primme_preconditioner = simps_preconditioner<MatVecMPO<double>>;
+    //    configs[0].primme_preconditioner = simps_preconditioner<MatVecMPO<Real>>;
     //    configs[0].primme_target_shifts = {0};
     //    configs[0].ritz = eig::Ritz::primme_closest_geq;
     //    configs[0].primme_projection = "primme_proj_refined";
