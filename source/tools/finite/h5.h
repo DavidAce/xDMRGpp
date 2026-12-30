@@ -1,6 +1,10 @@
 #pragma once
+#include "config/enums/CopyPolicy.h"
 #include "general/sfinae.h"
 #include "measure/MeasurementsOverride.h"
+#include "tools/common/h5.h"
+#include <fmt/format.h>
+#include <h5pp/h5pp.h>
 #include <optional>
 #include <string>
 
@@ -16,22 +20,7 @@ class AlgorithmStatus;
 enum class StorageLevel;
 enum class StorageEvent;
 enum class StoragePolicy;
-enum class CopyPolicy;
 enum class AlgorithmType;
-struct StorageInfo;
-namespace h5pp::inline v2 {
-    class File;
-}
-namespace h5pp::hid {
-    class h5t;
-}
-namespace tools::common::h5 {
-    namespace save {
-        bool should_save(const StorageInfo &sinfo, StoragePolicy policy);
-    }
-    struct MpsInfo;
-}
-
 namespace tools::finite::h5 {
     template<typename Scalar>
     using RealScalar = decltype(std::real(std::declval<Scalar>()));
@@ -40,25 +29,20 @@ namespace tools::finite::h5 {
 //        void bootstrap_save_log(std::unordered_map<std::string, std::pair<uint64_t, uint64_t>> &save_log, const h5pp::File &h5file, const std::vector<std::string_view> &links);
 //        void bootstrap_save_log(std::unordered_map<std::string, std::pair<uint64_t, uint64_t>> &save_log, const h5pp::File &h5file, std::string_view link);
         template<typename T>
-        void data_as_table(h5pp::File &h5file, const StorageInfo & sinfo, const T * const data, size_t size, std::string_view table_name, std::string_view table_title, std::string_view fieldname);
-        template<typename T>
-        void data_as_table(h5pp::File &h5file, const StorageInfo & sinfo, const T & data, std::string_view table_name, std::string_view table_title, std::string_view fieldname){
-            if constexpr(sfinae::is_std_optional_v<T>){
-                if(data.has_value()) data_as_table(h5file, sinfo, data.value(), table_name, table_title, fieldname);
-            }
-            else if constexpr (sfinae::has_data_v<T> and sfinae::has_size_v<T>) data_as_table(h5file, sinfo, data.data(), static_cast<size_t>(data.size()), table_name, table_title, fieldname);
-            else if constexpr (std::is_arithmetic_v<T>) data_as_table(h5file, sinfo, &data, 1, table_name, table_title, fieldname);
-            else static_assert(sfinae::invalid_type_v<T> and "Datatype must have .data() and .size() (or be std::optional of such)");
-        }
+        void data_as_table(h5pp::File &h5file, const StorageInfo &sinfo, const T &data, std::string_view table_name, std::string_view table_title,
+                           std::string_view fieldname);
         template<typename T>
         void data_as_table_vla(h5pp::File &h5file, const  StorageInfo & sinfo, const std::vector<T> & data, const h5pp::hid::h5t & h5elem_t, std::string_view table_name, std::string_view table_title, std::string_view fieldname);
         extern int decide_layout(std::string_view prefix_path);
-        // template<typename T>
-        // extern void data      (h5pp::File & h5file, const StorageInfo & sinfo,  const T &data, std::string_view data_name, CopyPolicy copy_policy);
         template<typename T>
-        void data      (h5pp::File & h5file, const StorageInfo & sinfo,  const T *data, const std::vector<long> & dims, std::string_view data_name, std::string_view prefix, CopyPolicy copy_policy);
-        // template<typename T>
-        // extern void data      (h5pp::File & h5file, const StorageInfo & sinfo, const T &data, std::string_view data_name, std::string_view prefix);
+        void data(h5pp::File &h5file, const StorageInfo &sinfo, const T &data, std::string_view data_name, std::string_view prefix, CopyPolicy copy_policy) {
+            const auto path = fmt::format("{}/{}", prefix, data_name);
+            if(tools::common::h5::save::get_save_attrs(h5file, path) == sinfo) return;
+            const auto layout = data.size() > 10 ? H5D_CHUNKED : H5D_CONTIGUOUS;
+            h5file.dataset(path).create(data, h5pp::DatasetCreateOptions{.h5Layout = layout}).write(data);
+            tools::common::h5::save::set_save_attrs(h5file, path, sinfo);
+            tools::common::h5::tmp::copy_from_tmp(h5file, sinfo.iter, sinfo.step, sinfo.storage_event, copy_policy);
+        }
         template<typename Scalar> void bonds     (h5pp::File & h5file, const StorageInfo & sinfo, const StateFinite<Scalar> & state);
         template<typename Scalar> void state     (h5pp::File & h5file, const StorageInfo & sinfo, const StateFinite<Scalar> & state);
         template<typename Scalar>  void model     (h5pp::File & h5file, const StorageInfo & sinfo, const ModelFinite<Scalar> & model);

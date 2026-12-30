@@ -152,8 +152,7 @@ class AlgorithmFinite : public AlgorithmBase {
                 break;
             }
         }
-        auto dims = std::vector<long>{data.dimensions().begin(), data.dimensions().end()};
-        tools::finite::h5::save::data(*h5file, sinfo, data.data(), dims, name, prefix, copy_policy);
+        tools::finite::h5::save::data(*h5file, sinfo, data, name, prefix, copy_policy);
         status.event = StorageEvent::NONE;
     }
 

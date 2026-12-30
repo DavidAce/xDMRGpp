@@ -8,53 +8,49 @@
 #include <unordered_map>
 #include <vector>
 
+// Initialize cached datatypes on first use so they are destroyed before HDF5 shuts down.
 class h5_enum_storage_event {
     private:
-    static inline h5pp::hid::h5t h5_storage_event;
+    static h5pp::hid::h5t create();
 
     public:
     static h5pp::hid::h5t &get_h5t();
-    static void            create();
     static void            commit(const h5pp::hid::h5f &file_id);
 };
 
 class h5_enum_storage_level {
     private:
-    static inline h5pp::hid::h5t h5_storage_level;
+    static h5pp::hid::h5t create();
 
     public:
     static h5pp::hid::h5t &get_h5t();
-    static void            create();
     static void            commit(const h5pp::hid::h5f &file_id);
 };
 
 class h5_enum_opt_ritz {
     private:
-    static inline h5pp::hid::h5t h5_opt_ritz;
+    static h5pp::hid::h5t create();
 
     public:
     static h5pp::hid::h5t &get_h5t();
-    static void            create();
     static void            commit(const h5pp::hid::h5f &file_id);
 };
 
 class h5_enum_algo_type {
     private:
-    static inline h5pp::hid::h5t h5_algo_type;
+    static h5pp::hid::h5t create();
 
     public:
     static h5pp::hid::h5t &get_h5t();
-    static void            create();
     static void            commit(const h5pp::hid::h5f &file_id);
 };
 
 class h5_enum_algo_stop {
     private:
-    static inline h5pp::hid::h5t h5_algo_stop;
+    static h5pp::hid::h5t create();
 
     public:
     static h5pp::hid::h5t &get_h5t();
-    static void            create();
     static void            commit(const h5pp::hid::h5f &file_id);
 };
 
@@ -62,8 +58,7 @@ template<typename Scalar>
 class h5pp_table_measurements_finite {
     private:
     using RealScalar = decltype(std::real(std::declval<Scalar>()));
-    static inline h5pp::hid::h5t h5_type;
-    static void                  register_table_type();
+    static h5pp::hid::h5t create_table_type();
     static constexpr auto        nan      = std::numeric_limits<RealScalar>::quiet_NaN();
     static constexpr auto        nan_fp64 = std::numeric_limits<fp64>::quiet_NaN();
 
@@ -100,8 +95,7 @@ class h5pp_table_measurements_finite {
 template<typename Scalar>
 class h5pp_table_measurements_infinite {
     private:
-    static inline h5pp::hid::h5t h5_type;
-    static void                  register_table_type();
+    static h5pp::hid::h5t create_table_type();
     using RealScalar = decltype(std::real(std::declval<Scalar>()));
 
     public:
@@ -135,10 +129,7 @@ class h5pp_table_measurements_infinite {
 
 class h5pp_table_algorithm_status {
     private:
-    static void                  register_table_type();
-    static inline h5pp::hid::h5t h5_type;
-    static inline h5pp::hid::h5t h5_algo_type;
-    static inline h5pp::hid::h5t h5_algo_stop;
+    static h5pp::hid::h5t create_table_type();
 
     public:
     using table = AlgorithmStatus;
@@ -147,8 +138,7 @@ class h5pp_table_algorithm_status {
 
 class h5pp_table_memory_usage {
     private:
-    static inline h5pp::hid::h5t h5_type;
-    static void                  register_table_type();
+    static h5pp::hid::h5t create_table_type();
 
     public:
     struct table {
@@ -193,10 +183,10 @@ class h5pp_table_data {
     };
 
     public:
-    static inline std::unordered_map<meta, h5pp::hid::h5t, metaHasher> h5_types;
-
-    static std::vector<std::byte> make_entry(uint64_t iter, uint64_t step, int64_t position, StorageEvent storage_event, int64_t bond_lim, const T *const data,
-                                             size_t data_size) {
+    // A table record contains the simulation metadata followed by one scalar per named column.
+    template<typename Data>
+    static std::vector<std::byte> make_entry(uint64_t iter, uint64_t step, int64_t position, StorageEvent storage_event, int64_t bond_lim, const Data &data) {
+        const auto data_size = static_cast<size_t>(data.size());
         auto                   extent     = meta::get_extent(data_size);
         auto                   offset     = meta::get_offset(data_size);
         size_t                 entry_size = meta::get_entry_size(data_size);
@@ -206,14 +196,15 @@ class h5pp_table_data {
         std::memcpy(entry.data() + offset[2], &position, extent[2]);
         std::memcpy(entry.data() + offset[3], &storage_event, extent[3]);
         std::memcpy(entry.data() + offset[4], &bond_lim, extent[4]);
-        std::memcpy(entry.data() + offset[5], data, extent[5]);
+        for(size_t i = 0; i < data_size; ++i)
+            std::memcpy(entry.data() + offset[5] + i * sizeof(T), &data[i], sizeof(T));
         return entry;
     }
 
     [[nodiscard]] static h5pp::hid::h5t &register_table_type(const h5pp::hid::h5t &h5elem_t, size_t data_size, std::string_view fieldname) {
+        static std::unordered_map<meta, h5pp::hid::h5t, metaHasher> h5_types;
         meta m = {sizeof(T), data_size, std::string(fieldname)};
         if(h5_types.find(m) == h5_types.end()) {
-            h5_enum_storage_event::create();
             auto           offset     = meta::get_offset(data_size);
             size_t         entry_size = meta::get_entry_size(data_size);
             h5pp::hid::h5t h5comp_t   = H5Tcreate(H5T_COMPOUND, entry_size);
@@ -246,10 +237,8 @@ class h5pp_table_data {
 class h5pp_ur {
     public:
     private:
-    static inline h5pp::hid::h5t h5_type;
-    static inline h5pp::hid::h5t h5_level_type;
     static constexpr size_t      nlen = 255;
-    static void                  register_table_type();
+    static h5pp::hid::h5t create_table_type();
 
     public:
     struct item {

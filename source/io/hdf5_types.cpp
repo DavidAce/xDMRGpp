@@ -5,14 +5,12 @@
 #include <h5pp/h5pp.h>
 
 h5pp::hid::h5t &h5_enum_storage_event::get_h5t() {
-    create();
+    static auto h5_storage_event = create();
     return h5_storage_event;
 }
 
-void h5_enum_storage_event::create() {
-    if(h5_storage_event.valid()) return;
-    //    h5_storage_event = H5Tcreate(H5T_ENUM, sizeof(StorageEvent));
-    h5_storage_event = H5Tenum_create(H5T_NATIVE_INT);
+h5pp::hid::h5t h5_enum_storage_event::create() {
+    h5pp::hid::h5t h5_storage_event = H5Tenum_create(H5T_NATIVE_INT);
     int val;
     H5Tenum_insert(h5_storage_event, "NONE", (val = static_cast<int>(StorageEvent::NONE), &val));
     H5Tenum_insert(h5_storage_event, "MODEL", (val = static_cast<int>(StorageEvent::MODEL), &val));
@@ -26,6 +24,7 @@ void h5_enum_storage_event::create() {
     H5Tenum_insert(h5_storage_event, "RTES_STEP", (val = static_cast<int>(StorageEvent::RTES_STEP), &val));
     H5Tenum_insert(h5_storage_event, "ITERATION", (val = static_cast<int>(StorageEvent::ITERATION), &val));
     H5Tenum_insert(h5_storage_event, "FINISHED", (val = static_cast<int>(StorageEvent::FINISHED), &val));
+    return h5_storage_event;
 }
 
 void h5_enum_storage_event::commit(const h5pp::hid::h5f &file_id) {
@@ -35,13 +34,12 @@ void h5_enum_storage_event::commit(const h5pp::hid::h5f &file_id) {
 }
 
 h5pp::hid::h5t &h5_enum_opt_ritz::get_h5t() {
-    create();
+    static auto h5_opt_ritz = create();
     return h5_opt_ritz;
 }
 
-void h5_enum_opt_ritz::create() {
-    if(h5_opt_ritz.valid()) return;
-    h5_opt_ritz = H5Tenum_create(H5T_NATIVE_INT);
+h5pp::hid::h5t h5_enum_opt_ritz::create() {
+    h5pp::hid::h5t h5_opt_ritz = H5Tenum_create(H5T_NATIVE_INT);
     int val;
     H5Tenum_insert(h5_opt_ritz, "NONE", (val = static_cast<int>(OptRitz::NONE), &val));
     H5Tenum_insert(h5_opt_ritz, "LR", (val = static_cast<int>(OptRitz::LR), &val));
@@ -49,6 +47,7 @@ void h5_enum_opt_ritz::create() {
     H5Tenum_insert(h5_opt_ritz, "SM", (val = static_cast<int>(OptRitz::SM), &val));
     H5Tenum_insert(h5_opt_ritz, "IS", (val = static_cast<int>(OptRitz::IS), &val));
     H5Tenum_insert(h5_opt_ritz, "TE", (val = static_cast<int>(OptRitz::TE), &val));
+    return h5_opt_ritz;
 }
 
 void h5_enum_opt_ritz::commit(const h5pp::hid::h5f &file_id) {
@@ -58,13 +57,12 @@ void h5_enum_opt_ritz::commit(const h5pp::hid::h5f &file_id) {
 }
 
 h5pp::hid::h5t &h5_enum_algo_type::get_h5t() {
-    create();
+    static auto h5_algo_type = create();
     return h5_algo_type;
 }
 
-void h5_enum_algo_type::create() {
-    if(h5_algo_type.valid()) return;
-    h5_algo_type = H5Tenum_create(H5T_NATIVE_INT);
+h5pp::hid::h5t h5_enum_algo_type::create() {
+    h5pp::hid::h5t h5_algo_type = H5Tenum_create(H5T_NATIVE_INT);
     int val;
     H5Tenum_insert(h5_algo_type, "iDMRG", (val = static_cast<int>(AlgorithmType::iDMRG), &val));
     H5Tenum_insert(h5_algo_type, "fDMRG", (val = static_cast<int>(AlgorithmType::fDMRG), &val));
@@ -72,6 +70,7 @@ void h5_enum_algo_type::create() {
     H5Tenum_insert(h5_algo_type, "iTEBD", (val = static_cast<int>(AlgorithmType::iTEBD), &val));
     H5Tenum_insert(h5_algo_type, "fLBIT", (val = static_cast<int>(AlgorithmType::fLBIT), &val));
     H5Tenum_insert(h5_algo_type, "ANY", (val = static_cast<int>(AlgorithmType::ANY), &val));
+    return h5_algo_type;
 }
 
 void h5_enum_algo_type::commit(const h5pp::hid::h5f &file_id) {
@@ -81,18 +80,18 @@ void h5_enum_algo_type::commit(const h5pp::hid::h5f &file_id) {
 }
 
 h5pp::hid::h5t &h5_enum_algo_stop::get_h5t() {
-    create();
+    static auto h5_algo_stop = create();
     return h5_algo_stop;
 }
 
-void h5_enum_algo_stop::create() {
-    if(h5_algo_stop.valid()) return;
-    h5_algo_stop = H5Tenum_create(H5T_NATIVE_INT);
+h5pp::hid::h5t h5_enum_algo_stop::create() {
+    h5pp::hid::h5t h5_algo_stop = H5Tenum_create(H5T_NATIVE_INT);
     int val;
     H5Tenum_insert(h5_algo_stop, "SUCCESS", (val = static_cast<int>(AlgorithmStop::SUCCESS), &val));
     H5Tenum_insert(h5_algo_stop, "SATURATED", (val = static_cast<int>(AlgorithmStop::SATURATED), &val));
     H5Tenum_insert(h5_algo_stop, "MAX_ITERS", (val = static_cast<int>(AlgorithmStop::MAX_ITERS), &val));
     H5Tenum_insert(h5_algo_stop, "NONE", (val = static_cast<int>(AlgorithmStop::NONE), &val));
+    return h5_algo_stop;
 }
 
 void h5_enum_algo_stop::commit(const h5pp::hid::h5f &file_id) {
@@ -103,20 +102,17 @@ void h5_enum_algo_stop::commit(const h5pp::hid::h5f &file_id) {
 
 template<typename Scalar>
 h5pp::hid::h5t h5pp_table_measurements_finite<Scalar>::get_h5t() {
-    register_table_type();
+    static const auto h5_type = create_table_type();
     return h5_type;
 }
 template<typename Scalar>
-void h5pp_table_measurements_finite<Scalar>::register_table_type() {
-    if(h5_type.valid()) return;
-
+h5pp::hid::h5t h5pp_table_measurements_finite<Scalar>::create_table_type() {
     auto H5T_REAL_SCALAR = h5pp::type::getH5Type<RealScalar>();
-    h5_enum_storage_event::create();
     std::array<hsize_t, 1> array3_dims    = {3};
     h5pp::hid::h5t         H5_ARRAY3_TYPE = H5Tarray_create(H5T_REAL_SCALAR, array3_dims.size(), array3_dims.data());
 
     /* clang-format off */
-        h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
+        h5pp::hid::h5t h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
         H5Tinsert(h5_type, "iter",                          HOFFSET(table, iter),                          H5T_NATIVE_UINT64);
         H5Tinsert(h5_type, "step",                          HOFFSET(table, step),                          H5T_NATIVE_UINT64);
         H5Tinsert(h5_type, "position",                      HOFFSET(table, position),                      H5T_NATIVE_LONG);
@@ -143,21 +139,20 @@ void h5pp_table_measurements_finite<Scalar>::register_table_type() {
         H5Tinsert(h5_type, "algorithm_time",                HOFFSET(table, algorithm_time),                H5T_NATIVE_DOUBLE);
         H5Tinsert(h5_type, "physical_time",                 HOFFSET(table, physical_time),                 decltype(table::physical_time)::get_h5type());
     /* clang-format on */
+    return h5_type;
 }
 
 template<typename Scalar>
 h5pp::hid::h5t h5pp_table_measurements_infinite<Scalar>::get_h5t() {
-    register_table_type();
+    static const auto h5_type = create_table_type();
     return h5_type;
 }
 template<typename Scalar>
-void h5pp_table_measurements_infinite<Scalar>::register_table_type() {
-    if(h5_type.valid()) return;
-    h5_enum_storage_event::create();
+h5pp::hid::h5t h5pp_table_measurements_infinite<Scalar>::create_table_type() {
     auto H5T_REAL_SCALAR = h5pp::type::getH5Type<RealScalar>();
 
     /* clang-format off */
-    h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
+    h5pp::hid::h5t h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
     H5Tinsert(h5_type, "iter",                         HOFFSET(table, iter),                         H5T_NATIVE_UINT64);
     H5Tinsert(h5_type, "step",                         HOFFSET(table, step),                         H5T_NATIVE_UINT64);
     H5Tinsert(h5_type, "position",                     HOFFSET(table, position),                     H5T_NATIVE_LONG);
@@ -181,16 +176,16 @@ void h5pp_table_measurements_infinite<Scalar>::register_table_type() {
     H5Tinsert(h5_type, "phys_time",                    HOFFSET(table, phys_time),                    decltype(table::phys_time)::get_h5type());
     H5Tinsert(h5_type, "time_step",                    HOFFSET(table, time_step),                    decltype(table::time_step)::get_h5type());
     /* clang-format on */
-}
-
-h5pp::hid::h5t h5pp_table_algorithm_status::get_h5t() {
-    register_table_type();
     return h5_type;
 }
 
-void h5pp_table_algorithm_status::register_table_type() {
-    if(h5_type.valid()) return;
-    h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
+h5pp::hid::h5t h5pp_table_algorithm_status::get_h5t() {
+    static const auto h5_type = create_table_type();
+    return h5_type;
+}
+
+h5pp::hid::h5t h5pp_table_algorithm_status::create_table_type() {
+    h5pp::hid::h5t h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
 
     /* clang-format off */
     H5Tinsert(h5_type, "iter",                        HOFFSET(table, iter),                       H5T_NATIVE_ULONG);
@@ -242,18 +237,17 @@ void h5pp_table_algorithm_status::register_table_type() {
     H5Tinsert(h5_type, "trnc_error_has_converged",    HOFFSET(table, trnc_error_has_converged),   H5T_NATIVE_UINT8);
     H5Tinsert(h5_type, "time_step_has_converged",     HOFFSET(table, time_step_has_converged),    H5T_NATIVE_UINT8);
     /* clang-format on */
-}
-
-h5pp::hid::h5t h5pp_table_memory_usage::get_h5t() {
-    register_table_type();
     return h5_type;
 }
 
-void h5pp_table_memory_usage::register_table_type() {
-    if(h5_type.valid()) return;
-    h5_enum_storage_event::create();
+h5pp::hid::h5t h5pp_table_memory_usage::get_h5t() {
+    static const auto h5_type = create_table_type();
+    return h5_type;
+}
+
+h5pp::hid::h5t h5pp_table_memory_usage::create_table_type() {
     /* clang-format off */
-        h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
+        h5pp::hid::h5t h5_type = H5Tcreate(H5T_COMPOUND, sizeof(table));
         H5Tinsert(h5_type, "iter",     HOFFSET(table, iter),    H5T_NATIVE_UINT64);
         H5Tinsert(h5_type, "step",     HOFFSET(table, step),    H5T_NATIVE_UINT64);
         H5Tinsert(h5_type, "position", HOFFSET(table, position),H5T_NATIVE_LONG);
@@ -263,6 +257,7 @@ void h5pp_table_memory_usage::register_table_type() {
         H5Tinsert(h5_type, "hwm",      HOFFSET(table, hwm),     H5T_NATIVE_DOUBLE);
         H5Tinsert(h5_type, "vm",       HOFFSET(table, vm),      H5T_NATIVE_DOUBLE);
     /* clang-format on */
+    return h5_type;
 }
 
 h5pp_ur::item::item(const item &it) : name(it.name), time(it.time), sum(it.sum), pcnt(it.pcnt), avg(it.avg), level(it.level), count(it.count) {}
@@ -270,22 +265,19 @@ h5pp_ur::item::item(std::string_view name_, double time, double sum, double pcnt
     : name(name_), time(time), sum(sum), pcnt(pcnt), avg(avg), level(level), count(count) {}
 
 h5pp::hid::h5t h5pp_ur::get_h5t() {
-    register_table_type();
+    static const auto h5_type = create_table_type();
     return h5_type;
 }
-void h5pp_ur::register_table_type() {
-    if(h5_type.valid()) return;
-    if(not h5_level_type.valid()) {
-        h5_level_type = H5Tcreate(H5T_ENUM, sizeof(tid::level));
-        int val;
-        H5Tenum_insert(h5_level_type, "disabled", (val = tid::level::disabled, &val));
-        H5Tenum_insert(h5_level_type, "parent", (val = tid::level::parent, &val));
-        H5Tenum_insert(h5_level_type, "normal", (val = tid::level::normal, &val));
-        H5Tenum_insert(h5_level_type, "higher", (val = tid::level::higher, &val));
-        H5Tenum_insert(h5_level_type, "highest", (val = tid::level::highest, &val));
-    }
+h5pp::hid::h5t h5pp_ur::create_table_type() {
+    h5pp::hid::h5t h5_level_type = H5Tcreate(H5T_ENUM, sizeof(tid::level));
+    int val;
+    H5Tenum_insert(h5_level_type, "disabled", (val = tid::level::disabled, &val));
+    H5Tenum_insert(h5_level_type, "parent", (val = tid::level::parent, &val));
+    H5Tenum_insert(h5_level_type, "normal", (val = tid::level::normal, &val));
+    H5Tenum_insert(h5_level_type, "higher", (val = tid::level::higher, &val));
+    H5Tenum_insert(h5_level_type, "highest", (val = tid::level::highest, &val));
 
-    h5_type = H5Tcreate(H5T_COMPOUND, sizeof(item));
+    h5pp::hid::h5t h5_type = H5Tcreate(H5T_COMPOUND, sizeof(item));
 
     // Create a type for the char array from the template H5T_C_S1
     // The template describes a string with a single char.
@@ -304,6 +296,7 @@ void h5pp_ur::register_table_type() {
     H5Tinsert(h5_type, "avg", HOFFSET(item, avg), H5T_NATIVE_DOUBLE);
     H5Tinsert(h5_type, "level", HOFFSET(item, level), h5_level_type);
     H5Tinsert(h5_type, "count", HOFFSET(item, count), H5T_NATIVE_UINT64);
+    return h5_type;
 }
 
 template class h5pp_table_measurements_finite<fp32>;

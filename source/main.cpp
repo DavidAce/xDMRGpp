@@ -21,8 +21,6 @@ void clean_up() {
             h5pp::hdf5::moveFile(settings::storage::tmp::hdf5_temp_path, settings::storage::tmp::hdf5_final_path, h5pp::FileAccess::REPLACE);
         } catch(const std::exception &err) { tools::log->info("Cleaning not needed: {}", err.what()); }
     }
-    H5garbage_collect();
-    H5Eprint(H5E_DEFAULT, stderr);
 }
 
 /*!
@@ -54,12 +52,11 @@ int main(int argc, char *argv[]) {
     // Register termination codes and what to do in those cases
     debug::register_callbacks();
 
-    // Make sure to move the file back from temp location
+    // Register cleanup after h5pp opens the file so it runs before HDF5 shuts down.
+    AlgorithmLauncher launcher;
     std::atexit(clean_up);
     std::at_quick_exit(clean_up);
-
-    // Initialize the launcher and run the algorithms
-    AlgorithmLauncher().run_algorithms();
+    launcher.run_algorithms();
 
     return 0;
 }

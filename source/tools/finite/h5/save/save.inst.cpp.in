@@ -2,8 +2,6 @@
 
 using Scalar = @SCALAR@;
 
-template void tools::finite::h5::save::data(h5pp::File &h5file, const StorageInfo &sinfo, const Scalar *data, const std::vector<long> &dims,
-                                            std::string_view data_name, std::string_view prefix, CopyPolicy copy_policy);
 template void tools::finite::h5::save::measurements(h5pp::File &, const StorageInfo &, const TensorsFinite<Scalar> &, const AlgorithmStatus &,
                                                     const std::optional<MeasurementsOverride<Scalar>> &);
 template void tools::finite::h5::save::measurements(h5pp::File &, const StorageInfo &, const StateFinite<Scalar> &, const ModelFinite<Scalar> &,

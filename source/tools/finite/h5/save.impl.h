@@ -32,44 +32,11 @@
 #include "tools/finite/measure/truncation.h"
 #include "tools/finite/mps.h"
 #include "tools/finite/ops.h"
+#include <array>
 #include <complex>
 #include <h5pp/h5pp.h>
 
 using tools::common::h5::save::should_save;
-
-template<typename T>
-void tools::finite::h5::save::data(h5pp::File &h5file, const StorageInfo &sinfo, const T *data, const std::vector<long> &dims, std::string_view data_name,
-                                   std::string_view prefix, CopyPolicy copy_policy) {
-    auto t_data    = tid::tic_scope("data");
-    auto data_path = fmt::format("{}/{}", prefix, data_name);
-    // Check if the current entry has already been saved
-    auto attrs = tools::common::h5::save::get_save_attrs(h5file, data_path);
-    if(attrs == sinfo) return;
-    auto         size   = Eigen::internal::array_prod(dims);
-    H5D_layout_t layout = size > 10 ? H5D_CHUNKED : H5D_CONTIGUOUS;
-    tools::log->trace("Writing to dataset: {} | event {}", data_path, enum2sv(sinfo.storage_event));
-    h5pp::Dims shape(dims.begin(), dims.end());
-    h5file.dataset(data_path).create(data, h5pp::DatasetCreateOptions{.dims = shape, .h5Layout = layout}).write(data, h5pp::DatasetWriteOptions{.dims = shape});
-    tools::common::h5::save::set_save_attrs(h5file, data_path, sinfo);
-    tools::common::h5::tmp::copy_from_tmp(h5file, sinfo.iter, sinfo.step, sinfo.storage_event, copy_policy);
-}
-
-template<typename T>
-void save_data(h5pp::File &h5file, const StorageInfo &sinfo, const T &data, std::string_view data_name, std::string_view prefix) {
-    auto t_data    = tid::tic_scope("data");
-    auto data_path = fmt::format("{}/{}", prefix, data_name);
-    // Check if the current entry has already been saved
-    auto attrs = tools::common::h5::save::get_save_attrs(h5file, data_path);
-    if(attrs == sinfo) return;
-    H5D_layout_t layout;
-    if(std::is_scalar_v<T>)
-        layout = H5D_layout_t::H5D_COMPACT;
-    else
-        layout = H5D_layout_t::H5D_CHUNKED;
-    tools::log->trace("Writing to dataset: {} | event {}", data_path, enum2sv(sinfo.storage_event));
-    h5file.dataset(data_path).create(data, h5pp::DatasetCreateOptions{.h5Layout = layout}).write(data);
-    tools::common::h5::save::set_save_attrs(h5file, data_path, sinfo);
-}
 
 template<typename Scalar>
 void tools::finite::h5::save::measurements(h5pp::File &h5file, const StorageInfo &sinfo, const TensorsFinite<Scalar> &tensors, const AlgorithmStatus &status,
@@ -148,9 +115,9 @@ void tools::finite::h5::save::correlations(h5pp::File &h5file, const StorageInfo
     if(not should_save(sinfo, settings::storage::dataset::correlation_matrix_spin_xyz::policy)) return;
     auto correlation_matrix_xyz = tools::finite::measure::spin_correlation_matrix_xyz(state);
     /* clang-format off */
-        save_data(h5file, sinfo, correlation_matrix_xyz[0], "correlation_matrix_sx", sinfo.get_state_prefix());
-        save_data(h5file, sinfo, correlation_matrix_xyz[1], "correlation_matrix_sy", sinfo.get_state_prefix());
-        save_data(h5file, sinfo, correlation_matrix_xyz[2], "correlation_matrix_sz", sinfo.get_state_prefix());
+        data(h5file, sinfo, correlation_matrix_xyz[0], "correlation_matrix_sx", sinfo.get_state_prefix(), CopyPolicy::OFF);
+        data(h5file, sinfo, correlation_matrix_xyz[1], "correlation_matrix_sy", sinfo.get_state_prefix(), CopyPolicy::OFF);
+        data(h5file, sinfo, correlation_matrix_xyz[2], "correlation_matrix_sz", sinfo.get_state_prefix(), CopyPolicy::OFF);
     /* clang-format on */
 }
 
@@ -273,9 +240,11 @@ void tools::finite::h5::save::opdm_spectrum(h5pp::File &h5file, const StorageInf
     tools::finite::h5::save::data_as_table(h5file, sinfo, opdm_spectrum, "opdm_spectrum", "One-particle Density Matrix spectrum", "eigval");
 }
 
-template<typename T>
-void tools::finite::h5::save::data_as_table(h5pp::File &h5file, const StorageInfo &sinfo, const T *const data, size_t size, std::string_view table_name,
+template<typename Data>
+void tools::finite::h5::save::data_as_table(h5pp::File &h5file, const StorageInfo &sinfo, const Data &data, std::string_view table_name,
                                             std::string_view table_title, std::string_view fieldname) {
+    using T = std::remove_cvref_t<decltype(data[0])>;
+    const auto size = static_cast<size_t>(data.size());
     auto t_hdf = tid::tic_scope(table_name, tid::level::highest);
     sinfo.assert_well_defined();
 
@@ -292,7 +261,7 @@ void tools::finite::h5::save::data_as_table(h5pp::File &h5file, const StorageInf
     tools::log->trace("Writing to table: {} | event {} | offset {} | policy {}", table_path, enum2sv(sinfo.storage_event), offset,
                       flag2str(sinfo.get_table_storage_policy(table_name)));
     // Copy the data into an std::vector<std::byte> stream, which will act as a struct for our table entry
-    auto entry = h5pp_table_data<T>::make_entry(sinfo.iter, sinfo.step, sinfo.position, sinfo.storage_event, sinfo.bond_lim, data, size);
+    auto entry = h5pp_table_data<T>::make_entry(sinfo.iter, sinfo.step, sinfo.position, sinfo.storage_event, sinfo.bond_lim, data);
     h5file.table(table_path).writeRecords(entry, offset);
     tools::common::h5::save::set_save_attrs(h5file, table_path, sinfo);
 }
@@ -316,7 +285,7 @@ void tools::finite::h5::save::data_as_table_vla(h5pp::File &h5file, const Storag
     // Copy the data into an std::vector<std::byte> stream, which will act as a struct for our table entry
     tools::log->trace("Writing to table: {} | event {} | offset {} | policy {}", table_path, enum2sv(sinfo.storage_event), offset,
                       flag2str(sinfo.get_table_storage_policy(table_name)));
-    auto entry = h5pp_table_data<T>::make_entry(sinfo.iter, sinfo.step, sinfo.position, sinfo.storage_event, sinfo.bond_lim, data.data(), data.size());
+    auto entry = h5pp_table_data<T>::make_entry(sinfo.iter, sinfo.step, sinfo.position, sinfo.storage_event, sinfo.bond_lim, data);
     h5file.table(table_path).writeRecords(entry, offset);
     tools::common::h5::save::set_save_attrs(h5file, table_path, sinfo);
 }
@@ -436,7 +405,7 @@ void tools::finite::h5::save::information_center_of_mass(h5pp::File &h5file, con
     auto information_center_of_mass = tools::finite::measure::information_center_of_mass(state);
     tools::log->info("information_center_of_mass: {:.16f} | t = {:.3e}", information_center_of_mass,
                      state.measurements.see_time.has_value() ? state.measurements.see_time.value() : std::numeric_limits<double>::quiet_NaN());
-    tools::finite::h5::save::data_as_table(h5file, sinfo, information_center_of_mass, "information_center_of_mass", "Information center of mass", "scale");
+    tools::finite::h5::save::data_as_table(h5file, sinfo, std::array{information_center_of_mass}, "information_center_of_mass", "Information center of mass", "scale");
     if(state.measurements.see_time.has_value()) h5file.attribute(table_path, "time_see").write(state.measurements.see_time.value());
 }
 
@@ -504,7 +473,7 @@ template<typename Scalar>
 void tools::finite::h5::save::bonds(h5pp::File &h5file, const StorageInfo &sinfo, const StateFinite<Scalar> &state) {
     if(not should_save(sinfo, settings::storage::table::bonds::policy)) return;
     auto t_hdf = tid::tic_scope("bonds", tid::level::higher);
-    // Transform from cx64 to real to save space
+    // Singular values are real. Store one component per bond entry.
     auto        h5real      = h5pp::type::getH5Type<RealScalar<Scalar>>();
     auto        bonds_real  = std::vector<h5pp::varr_t<RealScalar<Scalar>>>();
     std::string column_name = "L_";
