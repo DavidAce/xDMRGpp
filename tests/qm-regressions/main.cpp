@@ -8,7 +8,7 @@
 namespace {
     constexpr double tol = 1e-12;
 
-    void require_tensor_close(const Eigen::Tensor<cx64, 2> &actual, const Eigen::Tensor<cx64, 2> &expected, double prec = tol) {
+    void require_tensor_close(const Eigen::Tensor<Cplx, 2> &actual, const Eigen::Tensor<Cplx, 2> &expected, double prec = tol) {
         REQUIRE(actual.dimension(0) == expected.dimension(0));
         REQUIRE(actual.dimension(1) == expected.dimension(1));
         for(long row = 0; row < actual.dimension(0); ++row) {

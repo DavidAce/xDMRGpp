@@ -16,7 +16,7 @@
 #include "config/enums/Precision.h"
 #include "config/enums/ResetReason.h"
 #include "config/enums/StateInit.h"
-#include "config/enums/StateInitType.h"
+#include "config/enums/ScalarDomain.h"
 #include "config/enums/StorageEvent.h"
 #include "config/enums/StoragePolicy.h"
 #include "config/enums/TimeScale.h"
@@ -49,18 +49,12 @@
 #include "tools/finite/ops.h"
 #include "tools/finite/pos.h"
 #include "tools/finite/print.h"
+#include <algorithm>
+#include <cmath>
 #include <complex>
 #include <h5pp/h5pp.h>
 #include <limits>
 #include <unsupported/Eigen/CXX11/Tensor>
-
-namespace {
-    [[nodiscard]] std::string format_flbit_status_time(fp128 value) { return f128_t(value).string(std::numeric_limits<fp128>::max_digits10, 0, 'e'); }
-
-    [[nodiscard]] std::string format_flbit_status_time(cx128 value) {
-        return fmt::format("({},{})", format_flbit_status_time(std::real(value)), format_flbit_status_time(std::imag(value)));
-    }
-}
 
 template<typename Scalar>
 flbit<Scalar>::flbit(std::shared_ptr<h5pp::File> h5file_) : AlgorithmFinite<Scalar>(std::move(h5file_), OptRitz::NONE, AlgorithmType::fLBIT) {
@@ -116,7 +110,7 @@ void flbit<Scalar>::resume() {
             tools::log->warn("Expected initial_axis == z. Got {}", settings::state::init::initial_axis);
 
         tensors.initialize_state(ResetReason::INIT, settings::state::init::initial_state,
-                                 tools::finite::mps::StateInitConfig{.type             = StateInitType::REAL,
+                                 tools::finite::mps::StateInitConfig{.domain             = ScalarDomain::REAL,
                                                                      .axis             = settings::state::init::initial_axis,
                                                                      .use_eigenspinors = settings::state::init::use_eigenspinors,
                                                                      .bond_lim         = settings::get_bond_min(status.algo_type),
@@ -274,11 +268,11 @@ template<typename Scalar> void flbit<Scalar>::run_preprocessing() {
             auto        psi_real1_v           = tenx::VectorMap(psi_real1_t);
             auto        psi_real2_v           = tenx::VectorMap(psi_real2_t);
             auto        u_circuit_m           = tenx::MatrixMap(u_circuit_t);
-            cx64        overlap_real1_real2   = psi_real1_v.dot(psi_real2_v);
-            cx64        overlap_real1_u_lbit  = psi_real1_v.dot(u_circuit_m * psi_lbit_v);
-            cx64        overlap_lbit_ua_real1 = psi_lbit_v.dot(u_circuit_m.adjoint() * psi_real1_v);
-            cx64        overlap_lbit_ua_real2 = psi_lbit_v.dot(u_circuit_m.adjoint() * psi_real2_v);
-            auto        uadjoint_u            = Eigen::MatrixXcd(u_circuit_m.adjoint() * u_circuit_m);
+            Cplx        overlap_real1_real2   = psi_real1_v.dot(psi_real2_v);
+            Cplx        overlap_real1_u_lbit  = psi_real1_v.dot(u_circuit_m * psi_lbit_v);
+            Cplx        overlap_lbit_ua_real1 = psi_lbit_v.dot(u_circuit_m.adjoint() * psi_real1_v);
+            Cplx        overlap_lbit_ua_real2 = psi_lbit_v.dot(u_circuit_m.adjoint() * psi_real2_v);
+            auto        uadjoint_u            = Eigen::MatrixX<Cplx>(u_circuit_m.adjoint() * u_circuit_m);
             std::string err;
             if(std::abs(overlap_real1_real2.real() + overlap_real1_real2.imag() - 1) > status.trnc_lim * 10)
                 err += fmt::format("overlap_real1_real2: {:.16f}\n", fp(overlap_real1_real2));
@@ -300,7 +294,7 @@ template<typename Scalar> void flbit<Scalar>::run_algorithm() {
     if(tensors.state->get_name().empty()) tensors.state->set_name("state_real");
     if(not state_lbit) transform_to_lbit_basis();
     if(time_points.empty()) create_time_points();
-    if(cmp_t(status.delta_t.template to_floating_point<cx128>(), 0.0)) update_time_step();
+    update_time_step();
     tools::log->info("Starting {} algorithm with model [{}] for state [{}]", status.algo_type_sv(), enum2sv(settings::model::model_type),
                      tensors.state->get_name());
     if(not tools::finite::pos::position_is_inward_edge(tensors)) throw except::logic_error("Put the state on an edge!");
@@ -332,7 +326,7 @@ template<typename Scalar> void flbit<Scalar>::run_algorithm_parallel() {
         tools::finite::mps::normalize_state(*state_lbit_init, std::nullopt, NormPolicy::ALWAYS);
     }
     if(time_points.empty()) create_time_points();
-    if(cmp_t(status.delta_t.template to_floating_point<cx128>(), 0.0)) update_time_step();
+    update_time_step();
     tools::log->info("Starting {} algorithm with model [{}] for state [{}]", status.algo_type_sv(), enum2sv(settings::model::model_type),
                      tensors.state->get_name());
     if(not tools::finite::pos::position_is_inward_edge(tensors)) throw except::logic_error("Put the state on an edge!");
@@ -391,7 +385,7 @@ template<typename Scalar> void flbit<Scalar>::run_algorithm2() {
     const auto &u_mbl = unitary_gates_2site_layers;
     if(u_mbl.size() != 16) throw except::logic_error("u_mbl.size() != 16");
     if(u_and.size() != 16) throw except::logic_error("u_and.size() != 16");
-    Eigen::VectorXcd hamiltonian_eff_diagonal;
+    Eigen::VectorX<Cplx> hamiltonian_eff_diagonal;
     {
         const auto mpos = tensors.model->get_mpo_tensors(0, MposWithEdges::ON, MpoCompress::AUTO);
         //        const auto mpos = tensors.model->get_mpos(MposWithEdges::ON);
@@ -416,12 +410,12 @@ template<typename Scalar> void flbit<Scalar>::run_algorithm2() {
             auto state_i = StateFinite<Scalar>(AlgorithmType::fLBIT, sites.size(), 0, 2);
             tools::finite::mps::init::set_product_state_on_axis_using_pattern(
                 state_i,
-                tools::finite::mps::StateInitConfig{.type = StateInitType::REAL, .axis = "z", .use_eigenspinors = false, .bond_lim = 1, .pattern = pattern});
+                tools::finite::mps::StateInitConfig{.domain = ScalarDomain::REAL, .axis = "z", .use_eigenspinors = false, .bond_lim = 1, .pattern = pattern});
             tools::finite::mps::apply_circuit(state_i, u_and, CircuitOp::NONE, true, GateMove::AUTO, svd_cfg);
             tools::finite::mps::apply_circuit(state_i, u_mbl, CircuitOp::ADJ, true, GateMove::AUTO, svd_cfg);
             auto eigen_idx                      = static_cast<Eigen::Index>(idx);
             hamiltonian_eff_diagonal[eigen_idx] = tools::finite::measure::expectation_value<Scalar>(state_i, state_i, mpos);
-            if(num::mod<size_t>(idx, bitseqs.size() / 64) == 0)
+            if(idx % std::max<size_t>(1, bitseqs.size() / 64) == 0)
                 tools::log->info("{0:>6}/{1} {2} {3:.3e} s (thread {4:<2}/{5}): ⟨Ψ_i U_and† U_mbl H' U_mbl† U_and |Ψ_i⟩ = {6:.16f}{7:+.16f}", idx,
                                                       bitseqs.size(), pattern, t_eff->get_time(), omp_get_thread_num(), omp_get_num_threads(),
                                                       static_cast<double>(hamiltonian_eff_diagonal[eigen_idx].real()),
@@ -438,36 +432,21 @@ template<typename Scalar> void flbit<Scalar>::run_algorithm2() {
         tools::log->info("Starting time evolution");
 
         auto t_evo = tid::tic_scope("evo");
-                     #pragma omp parallel for ordered schedule(dynamic, 1)
+#pragma omp parallel for ordered schedule(dynamic, 1)
         for(size_t tidx = 0; tidx < time_points.size(); ++tidx) {
-            auto  time       = time_points[tidx];
-            auto  tensor_eff = tensors;
-            auto &state_eff  = *tensor_eff.state;
-            auto  status_eff = status;
+            const auto time       = time_points[tidx];
+            auto       tensor_eff = tensors;
+            auto      &state_eff  = *tensor_eff.state;
+            auto       status_eff = status;
 
             state_eff.set_name("state_eff");
             status_eff.algo_type = AlgorithmType::fLBIT;
-            status_eff.delta_t   = format_flbit_status_time(time);
-            using namespace std::complex_literals;
-            auto t_f64 = std::complex<fp64>(static_cast<fp64>(time.real()), static_cast<fp64>(time.imag()));
-            if(t_f64.real() > 1e8 or t_f64.imag() > 1e8) { tools::log->warn("Precision is bad when time > 1e8 | current time == {:.2e}", fp(t_f64)); }
-            // Generate the time evolution operator in diagonal form
-            tools::log->debug("Exponentiating the diagonal Hamiltonians");
-
-            auto tevo_op = [&time](const auto &h) -> cx64 {
-#if defined(DMRG_USE_QUADMATH)
-                f128_t fmod_th_128 = fmodq(time.real() * fp128(h.real()), atanq(1.0) * 8.0 /* 2 * M_PIq*/);
-                return std::exp(-1.0i * static_cast<fp64>(fmod_th_128.value()));
-#else
-                f128_t fmod_th_128 = fmod(time.real() * fp128(h.real()), 2 * std::numbers::pi_v<fp128>);
-#endif
-                return std::exp(-1.0i * static_cast<fp64>(fmod_th_128.value()));
-            };
-            //            Eigen::VectorXcd tevo_eff_diagonal = (-1.0i * t_f64 * hamiltonian_eff_diagonal).array().exp();
-            VecType tevo_eff_diagonal = hamiltonian_eff_diagonal.unaryExpr(tevo_op);
-            // Time evolve
-            tools::log->debug("Time-evolving: {}", fp(t_f64));
-            VecType psi_eff = tevo_eff_diagonal.asDiagonal() * u_and_adj_psi_init_vector;
+            status_eff.delta_t   = flbit_tmpl::format_time(time);
+            const auto factors = qm::lbit::get_time_evolution_diagonal(time, hamiltonian_eff_diagonal.cast<CplxHi>());
+            VecType psi_eff = factors.cast<Cplx>().asDiagonal() * u_and_adj_psi_init_vector;
+            const auto norm = psi_eff.stableNorm();
+            if(not std::isfinite(norm) || norm == 0) throw except::runtime_error("Cannot normalize the effective state at t = {}", fp(time));
+            psi_eff /= norm;
             tools::log->debug("Merging into state");
 
             auto mps_eff = tenx::TensorCast(psi_eff, psi_eff.size(), 1, 1);
@@ -476,7 +455,7 @@ template<typename Scalar> void flbit<Scalar>::run_algorithm2() {
             tools::finite::mps::apply_circuit(state_eff, u_and, CircuitOp::NONE, true, GateMove::ON, svd_cfg);
 
             // Update stuff
-            status_eff.phys_time = abs(time);
+            status_eff.phys_time = flbit_tmpl::format_time(std::abs(time));
             status_eff.iter      = tidx + 1;
             status_eff.step      = status_eff.iter * settings::model::model_size;
             status_eff.position  = state_eff.template get_position<long>();
@@ -503,7 +482,7 @@ void flbit<Scalar>::update_state() {
     /*!
      * \fn void update_state()
      */
-    auto delta_t = status.delta_t.template to_floating_point<cx128>();
+    auto delta_t = status.delta_t.template to_floating_point<CplxHi>();
     tools::log->debug("Starting fLBIT: iter {} | Δt = {:.2e}", status.iter, fp(delta_t));
     if(not state_lbit) throw except::logic_error("state_lbit == nullptr: Set the state in lbit basis before running an flbit step");
     if(not state_lbit_init) {
@@ -519,7 +498,7 @@ void flbit<Scalar>::update_state() {
 
     tensors.clear_measurements();
     tensors.clear_cache();
-    status.phys_time = format_flbit_status_time(abs(time_points[std::min(status.iter, time_points.size() - 1)]));
+    status.phys_time = flbit_tmpl::format_time(abs(time_points[std::min(status.iter, time_points.size() - 1)]));
 
     status.iter      += 1;
     status.step      += settings::model::model_size;
@@ -532,14 +511,12 @@ template<typename Scalar> void flbit<Scalar>::update_time_step() {
     tools::log->trace("Updating time step");
     auto t_updtstep = tid::tic_scope("update_time_step");
     if(status.iter >= time_points.size()) {
-        status.delta_t   = format_flbit_status_time(time_points.back());
+        status.delta_t   = flbit_tmpl::format_time(time_points.back());
         status.algo_stop = AlgorithmStop::SUCCESS;
         return;
     }
-    status.delta_t = format_flbit_status_time(time_points[status.iter]);
-    if(settings::flbit::time_scale == TimeScale::LOGSPACED)
-        if(cmp_t(status.delta_t.template to_floating_point<cx128>(), 0.0)) throw except::logic_error("Expected nonzero delta_t after time step update");
-    tools::log->debug("Time step iter {} | Δt = {} | t = {:8.2e}", status.iter, fp(status.delta_t.template to_floating_point<cx64>()),
+    status.delta_t = flbit_tmpl::format_time(time_points[status.iter]);
+    tools::log->debug("Time step iter {} | Δt = {} | t = {:8.2e}", status.iter, fp(status.delta_t.template to_floating_point<Cplx>()),
                       status.phys_time.template to_floating_point<fp64>());
 }
 
@@ -574,49 +551,41 @@ void flbit<Scalar>::check_convergence() {
 template<typename Scalar>
 void flbit<Scalar>::create_time_points() {
     auto  t_crt = tid::tic_scope("create_time_points");
-    cx128 time_start(static_cast<fp128>(settings::flbit::time_start_real), static_cast<fp128>(settings::flbit::time_start_imag));
-    cx128 time_final(static_cast<fp128>(settings::flbit::time_final_real), static_cast<fp128>(settings::flbit::time_final_imag));
+    CplxHi time_start(static_cast<RealHi>(settings::flbit::time_start_real), static_cast<RealHi>(settings::flbit::time_start_imag));
+    CplxHi time_final(static_cast<RealHi>(settings::flbit::time_final_real), static_cast<RealHi>(settings::flbit::time_final_imag));
     tools::log->info("Creating time points ({},{}) -> ({},{})", settings::flbit::time_start_real, settings::flbit::time_start_imag,
                      settings::flbit::time_final_real, settings::flbit::time_final_imag);
 
-    cx128 time_diff = time_start - time_final;
-    // Check that there will be some time evolution
-    if(cmp_t(time_diff, 0.0)) throw except::logic_error("time_start - time_final == 0");
-    // Check that the time limits are purely real or imaginary!
-    bool time_is_real = abs(time_diff.real()) > 0;
-    bool time_is_imag = abs(time_diff.imag()) > 0;
-    if(time_is_real and time_is_imag)
-        throw except::logic_error("time_start and time_final must both be either purely real or imaginary. Got:\n"
-                                  "time_start = {:.8f}\n"
-                                  "time_final = {:.8f}",
-                                  fp(time_start), fp(time_final));
-    time_points.reserve(settings::flbit::time_num_steps);
-    if(settings::flbit::time_scale == TimeScale::LOGSPACED) {
-        if(time_is_real) {
-            for(const auto &t : num::LogSpaced(settings::flbit::time_num_steps, time_start.real(), time_final.real())) { time_points.emplace_back(t); }
-        } else {
-            for(const auto &t : num::LogSpaced(settings::flbit::time_num_steps, time_start.imag(), time_final.imag())) {
-                time_points.emplace_back(cx128(static_cast<fp128>(0.0), t));
-            }
-        }
-    } else if(settings::flbit::time_scale == TimeScale::LINSPACED) {
-        if(time_is_real) {
-            for(const auto &t : num::LinSpaced(settings::flbit::time_num_steps, time_start.real(), time_final.real())) { time_points.emplace_back(t); }
-        } else {
-            for(const auto &t : num::LinSpaced(settings::flbit::time_num_steps, time_start.imag(), time_final.imag())) {
-                time_points.emplace_back(cx128(static_cast<fp128>(0.0), t));
-            }
-        }
-    }
+    const auto count = settings::flbit::time_num_steps;
+    if(count < 2) throw except::logic_error("flbit::time_num_steps must include both endpoints");
+    if(time_start == time_final) throw except::logic_error("The initial and final fLBIT times must differ");
+    if(not std::isfinite(std::abs(time_start)) || not std::isfinite(std::abs(time_final)))
+        throw except::logic_error("The initial and final fLBIT times must be finite");
 
-    //    tools::log->debug("Created {} time points:\n{}", time_points.size(), time_points);
-    // Sanity check
-    if(time_points.front().real() != static_cast<fp128>(settings::flbit::time_start_real)) throw except::logic_error("Time start real mismatch");
-    if(time_points.front().imag() != static_cast<fp128>(settings::flbit::time_start_imag)) throw except::logic_error("Time start imag mismatch");
-    if(time_points.back().real() != static_cast<fp128>(settings::flbit::time_final_real)) throw except::logic_error("Time final real mismatch");
-    if(time_points.back().imag() != static_cast<fp128>(settings::flbit::time_final_imag)) throw except::logic_error("Time final imag mismatch");
-    if(time_points.size() != settings::flbit::time_num_steps)
-        throw except::logic_error("Got time_points.size():[{}] != settings::flbit::time_num_steps:[{}]", time_points.size(), settings::flbit::time_num_steps);
+    std::vector<CplxHi> points;
+    points.reserve(count);
+    if(settings::flbit::time_scale == TimeScale::LINSPACED) {
+        // Each point is an absolute time measured from the initial state at t = 0.
+        for(size_t i = 0; i < count; ++i) {
+            const auto fraction = static_cast<RealHi>(i) / static_cast<RealHi>(count - 1);
+            points.emplace_back(time_start + fraction * (time_final - time_start));
+        }
+    } else if(settings::flbit::time_scale == TimeScale::LOGSPACED) {
+        const auto start_radius = std::abs(time_start);
+        const auto final_radius = std::abs(time_final);
+        if(start_radius == 0 || final_radius == 0) throw except::logic_error("LOGSPACED requires nonzero initial and final times");
+        const auto direction = time_start / start_radius;
+        // The configuration supplies double-precision coordinates, even in extended-precision builds.
+        if(std::abs(direction - time_final / final_radius) > Eigen::NumTraits<double>::dummy_precision())
+            throw except::logic_error("LOGSPACED requires times on the same ray from zero. Use LINSPACED for a general complex path");
+        for(const auto radius : num::LogSpaced(count, start_radius, final_radius)) points.emplace_back(direction * radius);
+    } else {
+        throw except::logic_error("Unrecognized fLBIT time scale");
+    }
+    // Preserve the configured endpoints exactly, including their signs.
+    points.front() = time_start;
+    points.back()  = time_final;
+    time_points    = std::move(points);
 }
 
 template<typename Scalar>
@@ -706,13 +675,13 @@ void flbit<Scalar>::create_hamiltonian_gates() {
         }
 
         for(const auto &[idx, ham] : iter::enumerate(ham_swap_gates_1body)) {
-            if(tenx::isZero(ham.op_t)) tools::log->warn("ham1 swap [{}] is all zeros", idx);
+            if(tenx::isZero(ham.high_precision_op())) tools::log->warn("ham1 swap [{}] is all zeros", idx);
         }
         for(const auto &[idx, ham] : iter::enumerate(ham_swap_gates_2body)) {
-            if(tenx::isZero(ham.op_t)) tools::log->warn("ham2 swap [{}] for sites {} is a zero-matrix", idx, ham.pos);
+            if(tenx::isZero(ham.high_precision_op())) tools::log->warn("ham2 swap [{}] for sites {} is a zero-matrix", idx, ham.pos);
         }
         for(const auto &[idx, ham] : iter::enumerate(ham_swap_gates_3body))
-            if(tenx::isZero(ham.op_t)) tools::log->warn("ham3 swap [{}] is all zeros", idx);
+            if(tenx::isZero(ham.high_precision_op())) tools::log->warn("ham3 swap [{}] is all zeros", idx);
     } else {
         tools::log->info("Creating Hamiltonian gates");
         auto t_hamgates = tid::tic_scope("create_ham_gates");
@@ -758,13 +727,13 @@ void flbit<Scalar>::create_hamiltonian_gates() {
         }
         tensors.model->clear_cache();
         for(const auto &[idx, ham] : iter::enumerate(ham_gates_1body))
-            if(tenx::isZero(ham.op_t)) tools::log->warn("ham1[{}] is all zeros", idx);
+            if(tenx::isZero(ham.high_precision_op())) tools::log->warn("ham1[{}] is all zeros", idx);
 
         for(const auto &[idx, ham] : iter::enumerate(ham_gates_2body))
-            if(tenx::isZero(ham.op_t)) tools::log->warn("ham2[{}] is all zeros", idx);
+            if(tenx::isZero(ham.high_precision_op())) tools::log->warn("ham2[{}] is all zeros", idx);
 
         for(const auto &[idx, ham] : iter::enumerate(ham_gates_3body))
-            if(tenx::isZero(ham.op_t)) tools::log->warn("ham3[{}] is all zeros", idx);
+            if(tenx::isZero(ham.high_precision_op())) tools::log->warn("ham3[{}] is all zeros", idx);
     }
     tensors.model->clear_cache();
 }
@@ -779,7 +748,7 @@ void flbit<Scalar>::update_time_evolution_gates() {
 
     if(not has_swap_gates and not has_slow_gates) throw except::logic_error("Hamiltonian gates have not been constructed");
     if(has_swap_gates and has_slow_gates) tools::log->warn("Both swap/non-swap gates have been constructed: Normally only one type should be used");
-    auto delta_t = status.delta_t.template to_floating_point<cx128>();
+    auto delta_t = status.delta_t.template to_floating_point<CplxHi>();
     if(has_swap_gates) {
         auto t_upd = tid::tic_scope("upd_time_evo_swap_gates");
         tools::log->debug("Updating time evolution swap gates to iter {} | Δt = {:.2e}", status.iter, fp(delta_t));
@@ -802,7 +771,7 @@ template<typename Scalar> void flbit<Scalar>::create_unitary_circuit_gates() {
     if(unitary_gates_2site_layers.size() == settings::model::lbit::u_depth) return;
     if(settings::model::model_type == ModelType::lbit) {
         std::vector<double> fields;
-        for(const auto &field : tensors.model->get_parameter("J1_rand")) fields.emplace_back(static_cast<double>(std::any_cast<fp128>(field)));
+        for(const auto &field : tensors.model->get_parameter("J1_rand")) fields.emplace_back(static_cast<double>(std::any_cast<RealHi>(field)));
         unitary_gates_2site_layers.resize(settings::model::lbit::u_depth);
         uprop              = qm::lbit::UnitaryGateProperties(fields);
         uprop.keep_circuit = settings::storage::table::random_unitary_circuit::policy != StoragePolicy::NONE;
@@ -814,8 +783,8 @@ template<typename Scalar> void flbit<Scalar>::create_unitary_circuit_gates() {
             //        unitary_gates_mpo_layer_full = qm::lbit::merge_unitary_mpo_layers(mpo_layers);
             ledge.resize(1);
             redge.resize(1);
-            ledge.setConstant(cx64(1.0, 0.0));
-            redge.setConstant(cx64(1.0, 0.0));
+            ledge.setConstant(Cplx(1.0, 0.0));
+            redge.setConstant(Cplx(1.0, 0.0));
         }
     } else {
         // Try to generate the unitary circuit from the microscopic Hamiltonian
@@ -832,7 +801,7 @@ void flbit<Scalar>::time_evolve_lbit_state() {
     bool has_slow_gates = not time_gates_1body.empty() or not time_gates_2body.empty() or not time_gates_3body.empty();
     if(has_swap_gates and has_slow_gates) throw except::logic_error("Both swap and non-swap time evolution gates found");
     if(not has_swap_gates and not has_slow_gates) throw except::logic_error("None of swap or non-swap time evolution gates found");
-    auto delta_t = status.delta_t.template to_floating_point<cx128>();
+    auto delta_t = status.delta_t.template to_floating_point<CplxHi>();
     if(has_swap_gates) {
         tools::log->debug("Applying time evolution swap gates Δt = {:.2e}", fp(delta_t));
         tools::finite::mps::apply_swap_gates(*state_lbit, time_swap_gates_1body, CircuitOp::NONE, GateMove::AUTO, svd_cfg);
@@ -850,7 +819,12 @@ void flbit<Scalar>::time_evolve_lbit_state() {
     t_evo.toc();
 
     if constexpr(settings::debug) {
-        // Check that we would get back the original state if we time evolved backwards
+        // The adjoint reverses unitary evolution only.
+        if(delta_t.imag() != 0) return;
+        if(has_swap_gates && !(flbit_tmpl::is_unitary(time_swap_gates_1body) && flbit_tmpl::is_unitary(time_swap_gates_2body) &&
+                               flbit_tmpl::is_unitary(time_swap_gates_3body))) return;
+        if(has_slow_gates && !(flbit_tmpl::is_unitary(time_gates_1body) && flbit_tmpl::is_unitary(time_gates_2body) &&
+                               flbit_tmpl::is_unitary(time_gates_3body))) return;
         auto state_lbit_debug = *state_lbit;
         if(has_swap_gates) {
             tools::log->debug("Applying time evolution swap gates backward Δt = {:.2e}", fp(delta_t));
@@ -975,7 +949,7 @@ void flbit<Scalar>::write_to_file(StorageEvent storage_event, CopyPolicy copy_po
             auto                umkinds  = std::vector<LbitCircuitGateMatrixKind>{settings::model::lbit::u_mkind};
             auto                randhf   = settings::flbit::cls::randomize_hfields;
             std::vector<double> fields;
-            for(const auto &field : tensors.model->get_parameter("J1_rand")) fields.emplace_back(static_cast<double>(std::any_cast<fp128>(field)));
+            for(const auto &field : tensors.model->get_parameter("J1_rand")) fields.emplace_back(static_cast<double>(std::any_cast<RealHi>(field)));
             auto uprop_default    = qm::lbit::UnitaryGateProperties(fields);
             uprop_default.ulayers = unitary_gates_2site_layers;
             auto lbitSA           = qm::lbit::get_lbit_support_analysis(uprop_default, udpths, ufmixs, ulambdas, uwkinds, umkinds);
@@ -1042,7 +1016,7 @@ void flbit<Scalar>::write_to_file(StorageEvent storage_event, CopyPolicy copy_po
         svd_cfg.svd_lib = svd::lib::lapack;
         svd_cfg.svd_rtn = svd::rtn::gejsv;
         using namespace qm::spin::half::tensor;
-        using op_t       = tools::finite::measure::LocalObservableOp<cx64>;
+        using op_t       = tools::finite::measure::LocalObservableOp<Cplx>;
         using opstring_t = std::vector<op_t>;
         auto eigvals_all = Eigen::MatrixXd(num_rps, length);
         for(auto nrps : num::range(0, num_rps)) {
@@ -1051,13 +1025,13 @@ void flbit<Scalar>::write_to_file(StorageEvent storage_event, CopyPolicy copy_po
             auto state_lbit_rps = StateFinite<Scalar>(AlgorithmType::fLBIT, settings::model::model_size, 0);
             tools::finite::mps::initialize_state(
                 state_lbit_rps, StateInit::PRODUCT_STATE_NEEL_SHUFFLED,
-                tools::finite::mps::StateInitConfig{.type = StateInitType::REAL, .axis = "+z", .use_eigenspinors = false, .bond_lim = 1, .pattern = pattern});
+                tools::finite::mps::StateInitConfig{.domain = ScalarDomain::REAL, .axis = "+z", .use_eigenspinors = false, .bond_lim = 1, .pattern = pattern});
             tools::finite::mps::normalize_state(state_lbit_rps, svd_cfg, NormPolicy::ALWAYS);
             auto state_real_rps = qm::lbit::transform_to_real_basis(state_lbit_rps, unitary_gates_2site_layers,
                                                                     svd_cfg); // Applies U^\dagger
             tools::finite::mps::normalize_state(state_real_rps, svd_cfg, NormPolicy::ALWAYS);
 
-            auto rho = Eigen::Tensor<cx64, 2>(length, length);
+            auto rho = Eigen::Tensor<Cplx, 2>(length, length);
             rho.setZero();
             // Now we make measurements on every pair of sites
             for(long pos_i = 0; pos_i < length; ++pos_i) {
@@ -1066,12 +1040,12 @@ void flbit<Scalar>::write_to_file(StorageEvent storage_event, CopyPolicy copy_po
                     //      pos_i has sp,
                     //      pos_j has sm,
                     // insert szm from pos_i (including) to pos_j (excluding).
-                    auto opstring = opstring_t{op_t{sp, pos_i}}; // sigma+_i sigma-_j
+                    auto opstring = opstring_t{op_t{sp.cast<Cplx>(), pos_i}}; // sigma+_i sigma-_j
                     if(pos_i < pos_j) {
-                        for(auto pos_x : num::range(pos_i, pos_j)) opstring.emplace_back(op_t{sz, pos_x});
+                        for(auto pos_x : num::range(pos_i, pos_j)) opstring.emplace_back(op_t{sz.cast<Cplx>(), pos_x});
                     }
-                    opstring.emplace_back(op_t{sm, pos_j});
-                    rho(pos_i, pos_j) = tools::finite::measure::expectation_value<cx64>(state_real_rps, opstring);
+                    opstring.emplace_back(op_t{sm.cast<Cplx>(), pos_j});
+                    rho(pos_i, pos_j) = tools::finite::measure::expectation_value<Cplx>(state_real_rps, opstring);
                     if(pos_i != pos_j) rho(pos_j, pos_i) = std::conj(rho(pos_i, pos_j));
                 }
             }
@@ -1080,12 +1054,12 @@ void flbit<Scalar>::write_to_file(StorageEvent storage_event, CopyPolicy copy_po
             tools::log->debug("rho trace: {:.16f}", fp(rho_trace));
             if(not rho_matrix.isApprox(rho_matrix.adjoint())) throw except::logic_error("rho is not hermitian");
             eig_sol.eig<eig::Form::SYMM>(rho.data(), rho.dimension(0), eig::Vecs::OFF);
-            auto eigvals = eig::view::get_eigvals<fp64>(eig_sol.result);
+            auto eigvals = eig::view::get_eigvals<Real>(eig_sol.result);
             tools::log->info("opdm eigv {:2} {}: {::.2e} | sum {:.15f}", nrps, pattern, eigvals, eigvals.sum());
-            if(std::abs(rho_trace - static_cast<double>(length) / 2.0) > 1e-12) throw except::logic_error("R does not have trace L/2");
+            if(std::abs(rho_trace - static_cast<Real>(length) / Real{2}) > 1e-12) throw except::logic_error("R does not have trace L/2");
             if(eigvals.real().maxCoeff() > 1 + 1e-8) throw except::logic_error("The largest eigenvalue is larger than 1");
             if(eigvals.real().minCoeff() < 0 - 1e-8) throw except::logic_error("The smallest eigenvalue is smaller than 0");
-            eigvals_all.row(nrps) = eigvals.cwiseAbs();
+            eigvals_all.row(nrps) = eigvals.cwiseAbs().template cast<double>();
         }
         Eigen::VectorXd average = eigvals_all.array().colwise().mean();
         tools::log->info("opdm average: {::.15f}", average.transpose());
@@ -1102,34 +1076,34 @@ void flbit<Scalar>::print_status(const AlgorithmStatus &st, const TensorsFinite<
     if(settings::print_freq(st.algo_type) == 0) return;
     auto        t_print = tid::tic_scope("print");
     std::string report;
-    report += fmt::format("{:<} ", ts.state->get_name());
-    report += fmt::format("iter:{:<4} ", st.iter);
-    report += fmt::format("step:{:<5} ", st.step);
-    report += fmt::format("L:{} ", ts.get_length());
+    report += fmw::format("{:<} ", ts.state->get_name());
+    report += fmw::format("iter:{:<4} ", st.iter);
+    report += fmw::format("step:{:<5} ", st.step);
+    report += fmw::format("L:{} ", ts.get_length());
     if(ts.active_sites.empty())
-        report += fmt::format("l:{:<2} ", ts.get_position());
+        report += fmw::format("l:{:<2} ", ts.get_position());
     else if(ts.state->get_direction() > 0)
-        report += fmt::format("l:[{:>2}-{:<2}] ", ts.active_sites.front(), ts.active_sites.back());
+        report += fmw::format("l:[{:>2}-{:<2}] ", ts.active_sites.front(), ts.active_sites.back());
     else if(ts.state->get_direction() < 0)
-        report += fmt::format("l:[{:>2}-{:<2}] ", ts.active_sites.back(), ts.active_sites.front());
-    //    report += fmt::format("E/L:{:<20.16f} ", tools::finite::measure::energy_per_site(tensors));
-    report += fmt::format("ε:{:<8.2e} ", ts.state->get_truncation_error_midchain());
-    report += fmt::format("Sₑ(L/2):{:<18.16f} ", tools::finite::measure::entanglement_entropy_midchain(*ts.state));
-    report += fmt::format("Sₙ(L/2):{:<18.16f} ", tools::finite::measure::number_entropy_midchain(*ts.state));
+        report += fmw::format("l:[{:>2}-{:<2}] ", ts.active_sites.back(), ts.active_sites.front());
+    //    report += fmw::format("E/L:{:<20.16f} ", tools::finite::measure::energy_per_site(tensors));
+    report += fmw::format("ε:{:<8.2e} ", ts.state->get_truncation_error_midchain());
+    report += fmw::format("Sₑ(L/2):{:<18.16f} ", tools::finite::measure::entanglement_entropy_midchain(*ts.state));
+    report += fmw::format("Sₙ(L/2):{:<18.16f} ", tools::finite::measure::number_entropy_midchain(*ts.state));
     //    if(ts.state->measurements.number_entropy_midchain) // This one is expensive
-    //        report += fmt::format("Sₙ(L/2):{:<18.16f} ", ts.state->measurements.number_entropy_midchain.value());
+    //        report += fmw::format("Sₙ(L/2):{:<18.16f} ", ts.state->measurements.number_entropy_midchain.value());
 
     //    if(state_lbit->measurements.number_entropy_midchain) // This one is expensive
-    //        report += fmt::format("Sₙ(L/2):{:<10.8f} ", state_lbit->measurements.number_entropy_midchain.value());
+    //        report += fmw::format("Sₙ(L/2):{:<10.8f} ", state_lbit->measurements.number_entropy_midchain.value());
 
-    report += fmt::format("χ:{:<3}|{:<3}|{:<3} ", st.bond_max, st.bond_lim, tools::finite::measure::bond_dimension_midchain(*ts.state));
+    report += fmw::format("χ:{:<3}|{:<3}|{:<3} ", st.bond_max, st.bond_lim, tools::finite::measure::bond_dimension_midchain(*ts.state));
     if(settings::flbit::time_scale == TimeScale::LOGSPACED)
-        report += fmt::format("ptime:{:<} ", fmt::format("{:>.2e}s", st.phys_time.to_floating_point<fp64>()));
+        report += fmw::format("ptime:{:<} ", fmt::format("{:>.2e}s", st.phys_time.to_floating_point<fp64>()));
     if(settings::flbit::time_scale == TimeScale::LINSPACED)
-        report += fmt::format("ptime:{:<} ", fmt::format("{:>.6f}s", st.phys_time.to_floating_point<fp64>()));
-    report += fmt::format("wtime:{:<}(+{:<}) ", fmt::format("{:>.1f}s", tid::get_unscoped("t_tot").get_time()),
+        report += fmw::format("ptime:{:<} ", fmt::format("{:>.6f}s", st.phys_time.to_floating_point<fp64>()));
+    report += fmw::format("wtime:{:<}(+{:<}) ", fmt::format("{:>.1f}s", tid::get_unscoped("t_tot").get_time()),
                           fmt::format("{:>.1f}s", tid::get_unscoped("fLBIT")["run"].get_lap()));
-    report += fmt::format("mem[rss {:<.1f}|peak {:<.1f}|vm {:<.1f}]MB ", debug::mem_rss_in_mb(), debug::mem_hwm_in_mb(), debug::mem_vm_in_mb());
+    report += fmw::format("mem[rss {:<.1f}|peak {:<.1f}|vm {:<.1f}]MB ", debug::mem_rss_in_mb(), debug::mem_hwm_in_mb(), debug::mem_vm_in_mb());
     tools::log->info(report);
 }
 

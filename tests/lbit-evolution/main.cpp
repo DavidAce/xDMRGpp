@@ -26,13 +26,13 @@
 #include <fmt/format.h>
 #include <h5pp/h5pp.h>
 
-using flbit_t      = flbit<cx64>;
-using state_scalar = cx64;
+using flbit_t      = flbit<Cplx>;
+using state_scalar = Cplx;
 using StateVector  = Eigen::Matrix<state_scalar, Eigen::Dynamic, 1>;
 
-auto get_hamiltonian(const flbit_t &f) -> Eigen::Matrix<cx128, Eigen::Dynamic, Eigen::Dynamic> {
+auto get_hamiltonian(const flbit_t &f) -> Eigen::Matrix<CplxHi, Eigen::Dynamic, Eigen::Dynamic> {
     //    for(const auto &field : f.tensors.model->get_parameter("J1_rand"))
-    using matrix_t = Eigen::Matrix<cx128, Eigen::Dynamic, Eigen::Dynamic>;
+    using matrix_t = Eigen::Matrix<CplxHi, Eigen::Dynamic, Eigen::Dynamic>;
     auto L         = f.tensors.get_length<size_t>();
     auto N         = static_cast<long>(std::pow(2.0, L));
     auto H         = matrix_t(N, N);
@@ -43,15 +43,15 @@ auto get_hamiltonian(const flbit_t &f) -> Eigen::Matrix<cx128, Eigen::Dynamic, E
     auto J3 = f.tensors.model->get_parameter("J3_rand");
 
     H.setZero();
-    for(size_t i = 0; i < L - 0; ++i) H += std::any_cast<fp128>(J1[i]) * SZ[i].cast<cx128>();
+    for(size_t i = 0; i < L - 0; ++i) H += std::any_cast<RealHi>(J1[i]) * SZ[i].cast<CplxHi>();
     for(size_t i = 0; i < L - 1; ++i) {
-        auto J2i = std::any_cast<h5pp::varr_t<fp128>>(J2[i]);
+        auto J2i = std::any_cast<h5pp::varr_t<RealHi>>(J2[i]);
         for(size_t j = i + 1; j < L; ++j) {
             auto r  = j - i;
-            H      += J2i[r] * SZ[i].cast<cx128>() * SZ[j].cast<cx128>();
+            H      += J2i[r] * SZ[i].cast<CplxHi>() * SZ[j].cast<CplxHi>();
         }
     }
-    for(size_t i = 0; i < L - 2; ++i) H += std::any_cast<fp128>(J3[i]) * SZ[i + 0].cast<cx128>() * SZ[i + 1].cast<cx128>() * SZ[i + 2].cast<cx128>();
+    for(size_t i = 0; i < L - 2; ++i) H += std::any_cast<RealHi>(J3[i]) * SZ[i + 0].cast<CplxHi>() * SZ[i + 1].cast<CplxHi>() * SZ[i + 2].cast<CplxHi>();
 
     return H;
 }
@@ -85,9 +85,7 @@ size_t assert_lbit_evolution(const flbit_t &f) {
      *
      */
     using RealScalar = flbit_t::RealScalar;
-    static constexpr auto eps     = std::numeric_limits<RealScalar>::epsilon();
-    const auto            slack   = safe_cast<RealScalar>(settings::precision::max_norm_slack);
-    auto                  normtol = eps * slack;
+    const auto normtol = settings::numeric::norm_tolerance<RealScalar>();
 
     for(const auto &mps : f.state_lbit->mps_sites) mps->assert_normalized(normtol);
     f.state_lbit->assert_validity();
@@ -99,37 +97,22 @@ size_t assert_lbit_evolution(const flbit_t &f) {
     if(not has_unitary_gates) return 0;
 
     auto H_exact = get_hamiltonian(f);
-    auto H_Lbody = not f.ham_gates_Lbody.empty() ? tenx::MatrixMap(f.ham_gates_Lbody.front().op_t) : tenx::MatrixMap(f.ham_swap_gates_Lbody.front().op_t);
-#if defined(DMRG_USE_QUADMATH)
-    auto digits10_t = FLT128_DIG;
-//    auto epsilon_t  = 1.926e-34; // FLT128_EPSILON;
-#else
-    auto digits10_t = std::numeric_limits<fp128>::digits10;
-//    auto   epsilon_t      = std::numeric_limits<fp128>::epsilon();
-#endif
-    auto digits10_d  = std::numeric_limits<fp64>::digits10;
-    auto epsilon_d   = std::numeric_limits<fp64>::epsilon();
+    auto H_Lbody = not f.ham_gates_Lbody.empty() ? tenx::MatrixMap(f.ham_gates_Lbody.front().high_precision_op()) : tenx::MatrixMap(f.ham_swap_gates_Lbody.front().high_precision_op());
+    auto digits10_t = std::numeric_limits<RealHi>::digits10;
+//    auto   epsilon_t      = std::numeric_limits<RealHi>::epsilon();
+    auto digits10_d  = std::numeric_limits<Real>::digits10;
+    auto epsilon_d   = std::numeric_limits<Real>::epsilon();
     auto precision_d = std::max({
-        epsilon_d,
+        static_cast<double>(epsilon_d),
         std::pow(f.status.trnc_lim, 2.0),
     });
 
-#if defined(DMRG_USE_QUADMATH)
     double max_tevo_error = 100 * precision_d *
                             std::max({
                                 1.0,
-                                static_cast<double>(fabsq(f.status.delta_t.to_floating_point<cx128>().real())),
-                                static_cast<double>(fabsq(f.status.delta_t.to_floating_point<cx128>().imag())),
+                                static_cast<double>(std::abs(f.status.delta_t.to_floating_point<CplxHi>().real())),
+                                static_cast<double>(std::abs(f.status.delta_t.to_floating_point<CplxHi>().imag())),
                             });
-
-#else
-    double max_tevo_error = 100 * precision_d *
-                            std::max({
-                                1.0,
-                                static_cast<double>(std::abs(f.status.delta_t.to_floating_point<cx128>().real())),
-                                static_cast<double>(std::abs(f.status.delta_t.to_floating_point<cx128>().imag())),
-                            });
-#endif
     double max_norm_error = static_cast<double>(normtol);
     double max_untary_err = 10 * epsilon_d;
 
@@ -141,9 +124,9 @@ size_t assert_lbit_evolution(const flbit_t &f) {
                                     linalg::matrix::to_string(H_Lbody.diagonal().transpose().real(), digits10_t));
 
     auto T_Lgate = has_time_swap_gates ? f.time_swap_gates_Lbody.front() : f.time_gates_Lbody.front();
-    auto T_Lbody = tenx::MatrixMap(T_Lgate.op_t);
-    auto T_Hgate = qm::lbit::get_time_evolution_gates(f.status.delta_t.to_floating_point<cx128>(), {qm::Gate(H_exact, T_Lgate.pos, T_Lgate.dim)});
-    auto T_exact = tenx::MatrixMap(T_Hgate.front().op_t);
+    auto T_Lbody = tenx::MatrixMap(T_Lgate.high_precision_op());
+    auto T_Hgate = qm::lbit::get_time_evolution_gates(f.status.delta_t.to_floating_point<CplxHi>(), {qm::Gate(H_exact, T_Lgate.pos, T_Lgate.dim)});
+    auto T_exact = tenx::MatrixMap(T_Hgate.front().high_precision_op());
 
     tools::log->info("T_Lbody: {}", linalg::matrix::to_string(T_Lbody.diagonal().transpose(), digits10_d));
     tools::log->info("T_exact: {}", linalg::matrix::to_string(T_exact.diagonal().transpose(), digits10_d));
@@ -274,18 +257,18 @@ size_t assert_lbit_evolution(const flbit_t &f1, const flbit_t &f2) {
     auto imag_error_fp128evo  = std::abs(std::imag(overlap_fp128evo) - 0.0);
     auto imag_error_lbit_tevo = std::abs(std::imag(overlap_lbit_tevo) - 0.0);
 
-    auto   digits10_d     = std::numeric_limits<fp64>::digits10;
-    auto   epsilon_d      = std::numeric_limits<fp64>::epsilon();
+    auto   digits10_d     = std::numeric_limits<Real>::digits10;
+    auto   epsilon_d      = std::numeric_limits<Real>::epsilon();
     auto   precision_d    = std::max({
-        epsilon_d,
+        static_cast<double>(epsilon_d),
         std::pow(f1.status.trnc_lim, 2.0),
         std::pow(f2.status.trnc_lim, 2.0),
     });
     double max_tevo_error = 100 * precision_d *
                             std::max({
                                 1.0,
-                                static_cast<fp64>(abs(f1.status.delta_t.to_floating_point<cx128>())),
-                                static_cast<fp64>(abs(f2.status.delta_t.to_floating_point<cx128>())),
+                                static_cast<fp64>(abs(f1.status.delta_t.to_floating_point<CplxHi>())),
+                                static_cast<fp64>(abs(f2.status.delta_t.to_floating_point<CplxHi>())),
                             });
     /* clang-format off */
     if(real_error_real_init > max_tevo_error) throw except::logic_error("real_error_real_init {0:.{2}f} > {1:.{2}f}", real_error_real_init, max_tevo_error,digits10_d);
@@ -325,13 +308,8 @@ int main(int argc, char *argv[]) {
     tools::log->info("fp64     epsilon: {:.4e}", std::numeric_limits<double>::epsilon());
     tools::log->info("fp64     max_dig: {}", std::numeric_limits<double>::max_digits10);
     tools::log->info("ldouble  max_dig: {}", std::numeric_limits<long double>::max_digits10);
-#if defined(DMRG_USE_QUADMATH)
-    tools::log->info("fp128 epsilon: {}", f128_t(1.926e-34)); // The true def of FLT128_EPSILON has a literal extension "Q" which gives a warning
-    tools::log->info("fp128 max_dig: {}", FLT128_DIG);
-#elif defined(DMRG_USE_FLOAT128)
-    tools::log->info("fp128 epsilon: {:.4e}", std::numeric_limits<fp128>::epsilon());
-    tools::log->info(" __float128 max_dig: {}", std::numeric_limits<fp128>::max_digits10);
-#endif
+    tools::log->info("Highest precision epsilon {} | max digits {}", f128_t(std::numeric_limits<RealHi>::epsilon()),
+                     std::numeric_limits<RealHi>::max_digits10);
     // Initialize the flbit algorithm
     auto flbit_swap = flbit_t(nullptr); // Will evolve with swap gates on
     auto flbit_slow = flbit_t(nullptr); // Will evolve with swap gates off

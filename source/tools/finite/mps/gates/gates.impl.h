@@ -202,14 +202,12 @@ template<typename Scalar>
 void tools::finite::mps::apply_gates(StateFinite<Scalar> &state, const std::vector<Eigen::Tensor<Scalar, 2>> &nsite_tensors, size_t gate_size, CircuitOp cop,
                                      bool moveback, GateMove gm, std::optional<svd::config> svd_cfg) {
     // Pack the two-site operators into a vector of qm::Gates
-    // using RealScalar = decltype(std::real(std::declval<Scalar>()));
-    // using CplxScalar = std::complex<RealScalar>;
     std::vector<qm::Gate> gates;
     gates.reserve(nsite_tensors.size());
     for(const auto &[idx, op] : iter::enumerate(nsite_tensors)) {
         auto pos = num::range<size_t>(idx, idx + gate_size, 1);
         auto dim = std::vector<long>(pos.size(), 2);
-        gates.emplace_back(qm::Gate(tenx::asScalarType<cx64>(nsite_tensors[idx]), pos, dim));
+        gates.emplace_back(op, pos, dim);
     }
     apply_gates(state, gates, cop, moveback, gm, svd_cfg);
 }

@@ -15,5 +15,7 @@ if(DMRG_ENABLE_COVERAGE)
     target_link_options(${PROJECT_NAME} PRIVATE --coverage)
 endif()
 
+configure_file(input-flbit.cfg.in input-flbit.cfg COPYONLY)
+
 add_test(NAME ${PROJECT_NAME} WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-               COMMAND ${PROJECT_NAME} -t 1 -c ${PROJECT_SOURCE_DIR}/input-flbit.cfg )
+               COMMAND ${PROJECT_NAME} -t 1 -c ${CMAKE_CURRENT_BINARY_DIR}/input-flbit.cfg )

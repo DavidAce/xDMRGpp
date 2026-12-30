@@ -23,11 +23,22 @@
 #include "tools/finite/mps.h"
 #include "tools/finite/ops.h"
 #include <complex>
+#include <limits>
 #include <unsupported/Eigen/CXX11/Tensor>
 
 template<typename Scalar>
+std::string flbit_tmpl<Scalar>::format_time(RealHi value) {
+    return f128_t(value).string(std::numeric_limits<RealHi>::max_digits10, 0, 'e');
+}
+
+template<typename Scalar>
+std::string flbit_tmpl<Scalar>::format_time(CplxHi value) {
+    return fmt::format("({},{})", format_time(value.real()), format_time(value.imag()));
+}
+
+template<typename Scalar>
 std::pair<StateFinite<Scalar>, AlgorithmStatus>
-    flbit_tmpl<Scalar>::update_state(const size_t time_index, cx128 time_point, const StateFinite<Scalar> &state_lbit_init,
+    flbit_tmpl<Scalar>::update_state(const size_t time_index, CplxHi time_point, const StateFinite<Scalar> &state_lbit_init,
                                      const std::vector<std::vector<qm::SwapGate>> &gates_tevo, const std::vector<std::vector<qm::Gate>> &unitary_circuit,
                                      const AlgorithmStatus &status_init) {
     /*!
@@ -36,12 +47,13 @@ std::pair<StateFinite<Scalar>, AlgorithmStatus>
     tools::log->debug("Starting fLBIT: iter {} | t = {:.2e}", time_index + 1, fp(time_point));
     auto t_step = tid::tic_scope("upd");
 
-    // Time evolve from 0 to time_point[iter] here
-    auto state_tevo = time_evolve_lbit_state(state_lbit_init, gates_tevo, status_init);
-    state_tevo      = transform_to_real_basis(state_tevo, unitary_circuit, status_init);
+    // Each worker evolves a fresh copy of the initial state to its own target time.
+    AlgorithmStatus status_tevo = status_init;
+    status_tevo.delta_t         = format_time(time_point);
+    status_tevo.phys_time       = format_time(std::abs(time_point));
+    auto state_tevo = time_evolve_lbit_state(state_lbit_init, gates_tevo, status_tevo);
+    state_tevo      = transform_to_real_basis(state_tevo, unitary_circuit, status_tevo);
 
-    AlgorithmStatus status_tevo = status_init; // Time evolved status
-    status_tevo.phys_time       = abs(time_point);
     status_tevo.iter            = time_index + 1;
     status_tevo.step            = time_index * settings::model::model_size;
     status_tevo.position        = state_tevo.template get_position<long>();
@@ -50,7 +62,7 @@ std::pair<StateFinite<Scalar>, AlgorithmStatus>
 }
 
 template<typename Scalar>
-std::vector<std::vector<qm::SwapGate>> flbit_tmpl<Scalar>::get_time_evolution_gates(const cx128                                  &time_point,
+std::vector<std::vector<qm::SwapGate>> flbit_tmpl<Scalar>::get_time_evolution_gates(const CplxHi                                  &time_point,
                                                                                     const std::vector<std::vector<qm::SwapGate>> &ham_swap_gates) {
     auto t_upd = tid::tic_scope("gen_swap_gates", tid::level::normal);
     tools::log->debug("Updating time evolution swap gates to t = {:.2e}", fp(time_point));
@@ -68,13 +80,18 @@ StateFinite<Scalar> flbit_tmpl<Scalar>::time_evolve_lbit_state(const StateFinite
     auto svd_cfg    = svd::config(status.bond_lim, status.trnc_lim);
     svd_cfg.svd_lib = svd::lib::lapack;
     svd_cfg.svd_rtn = svd::rtn::geauto;
-    auto delta_t    = status.delta_t.to_floating_point<cx128>();
+    auto delta_t    = status.delta_t.to_floating_point<CplxHi>();
     tools::log->debug("Applying time evolution swap gates Δt = {:.2e}", fp(delta_t));
     auto state_lbit_tevo = state_lbit_init;
     for(const auto &gates : gates_tevo) { tools::finite::mps::apply_swap_gates(state_lbit_tevo, gates, CircuitOp::NONE, GateMove::AUTO, svd_cfg); }
 
+    tools::finite::mps::normalize_state(state_lbit_tevo, std::nullopt, NormPolicy::IFNEEDED);
+
     if constexpr(settings::debug) {
-        // Check that we would get back the original state if we time evolved backwards
+        // The adjoint reverses unitary evolution only.
+        if(delta_t.imag() != 0) return state_lbit_tevo;
+        for(const auto &gates : gates_tevo)
+            if(not is_unitary(gates)) return state_lbit_tevo;
         auto state_lbit_init_debug = state_lbit_tevo;
         for(const auto &gates : iter::reverse(gates_tevo)) {
             tools::finite::mps::apply_swap_gates(state_lbit_init_debug, gates, CircuitOp::ADJ, GateMove::AUTO, svd_cfg);
@@ -82,7 +99,7 @@ StateFinite<Scalar> flbit_tmpl<Scalar>::time_evolve_lbit_state(const StateFinite
         tools::finite::mps::normalize_state(state_lbit_init_debug, std::nullopt, NormPolicy::IFNEEDED);
         auto overlap = tools::finite::ops::overlap<Scalar>(state_lbit_init, state_lbit_init_debug);
         tools::log->info("Debug overlap after time evolution: {:.16f}", fp(overlap));
-        if(std::abs(overlap - 1.0) > 10 * status.trnc_lim)
+        if(std::abs(overlap - Real{1}) > 10 * status.trnc_lim)
             throw except::runtime_error("State overlap after backwards time evolution is not 1: Got {:.16f}", fp(overlap));
     }
     return state_lbit_tevo;
@@ -131,21 +148,21 @@ void flbit_tmpl<Scalar>::print_status(const StateFinite<Scalar> &state_real, con
     if(settings::print_freq(status.algo_type) == 0) return;
     auto        t_print = tid::tic_scope("print", tid::level::normal);
     std::string report;
-    report += fmt::format("{:<} ", state_real.get_name());
-    report += fmt::format("iter:{:<4} ", status.iter);
-    report += fmt::format("step:{:<5} ", status.step);
-    report += fmt::format("t:{:>2}/{:<2}", omp_get_thread_num(), omp_get_num_threads());
-    report += fmt::format("L:{} ", state_real.get_length());
-    report += fmt::format("l:{:<2} ", state_real.get_position());
-    report += fmt::format("ε:{:<8.2e} ", state_real.get_truncation_error_midchain());
-    report += fmt::format("Sₑ(L/2):{:<18.16f} ", fp(tools::finite::measure::entanglement_entropy_midchain(state_real)));
-    report += fmt::format("Sₙ(L/2):{:<18.16f} ", fp(tools::finite::measure::number_entropy_midchain<Scalar>(state_real)));
-    report += fmt::format("χ:{:<3}|{:<3}|{:<3} ", status.bond_max, status.bond_lim, tools::finite::measure::bond_dimension_midchain(state_real));
+    report += fmw::format("{:<} ", state_real.get_name());
+    report += fmw::format("iter:{:<4} ", status.iter);
+    report += fmw::format("step:{:<5} ", status.step);
+    report += fmw::format("t:{:>2}/{:<2}", omp_get_thread_num(), omp_get_num_threads());
+    report += fmw::format("L:{} ", state_real.get_length());
+    report += fmw::format("l:{:<2} ", state_real.get_position());
+    report += fmw::format("ε:{:<8.2e} ", state_real.get_truncation_error_midchain());
+    report += fmw::format("Sₑ(L/2):{:<18.16f} ", fp(tools::finite::measure::entanglement_entropy_midchain(state_real)));
+    report += fmw::format("Sₙ(L/2):{:<18.16f} ", fp(tools::finite::measure::number_entropy_midchain<Scalar>(state_real)));
+    report += fmw::format("χ:{:<3}|{:<3}|{:<3} ", status.bond_max, status.bond_lim, tools::finite::measure::bond_dimension_midchain(state_real));
     if(settings::flbit::time_scale == TimeScale::LOGSPACED)
-        report += fmt::format("ptime:{:<} ", fmt::format("{:>.2e}s", status.phys_time.to_floating_point<fp64>()));
+        report += fmw::format("ptime:{:<} ", fmt::format("{:>.2e}s", status.phys_time.to_floating_point<fp64>()));
     if(settings::flbit::time_scale == TimeScale::LINSPACED)
-        report += fmt::format("ptime:{:<} ", fmt::format("{:>.6f}s", status.phys_time.to_floating_point<fp64>()));
-    report += fmt::format("wtime:{:<} ", fmt::format("{:>.1f}s", status.wall_time));
-    report += fmt::format("mem[rss {:<.1f}|peak {:<.1f}|vm {:<.1f}]MB ", debug::mem_rss_in_mb(), debug::mem_hwm_in_mb(), debug::mem_vm_in_mb());
+        report += fmw::format("ptime:{:<} ", fmt::format("{:>.6f}s", status.phys_time.to_floating_point<fp64>()));
+    report += fmw::format("wtime:{:<} ", fmt::format("{:>.1f}s", status.wall_time));
+    report += fmw::format("mem[rss {:<.1f}|peak {:<.1f}|vm {:<.1f}]MB ", debug::mem_rss_in_mb(), debug::mem_hwm_in_mb(), debug::mem_vm_in_mb());
     tools::log->info(report);
 }

@@ -23,11 +23,11 @@ template<typename Scalar> void itebd<Scalar>::run_preprocessing() {
     init_truncation_error_limits();
     initialize_model(); // First use of random!
     auto t_init    = tid::tic_scope("init");
-    status.delta_t = cx128(static_cast<fp128>(settings::itebd::time_step_init_real), static_cast<fp128>(settings::itebd::time_step_init_imag));
+    status.delta_t = CplxHi(static_cast<RealHi>(settings::itebd::time_step_init_real), static_cast<RealHi>(settings::itebd::time_step_init_imag));
     h_evn          = tensors.model->get_2site_ham_AB();
     h_odd          = tensors.model->get_2site_ham_BA();
 
-    unitary_time_evolving_operators = qm::time::get_twosite_time_evolution_operators<CplxScalar>(status.delta_t.template to_floating_point<cx128>(),
+    unitary_time_evolving_operators = qm::time::get_twosite_time_evolution_operators<CplxScalar>(status.delta_t.template to_floating_point<CplxHi>(),
                                                                                                  settings::itebd::suzuki_order, h_evn, h_odd);
     tools::log->info("Finished {} preprocessing", status.algo_type_sv());
 }
@@ -59,11 +59,11 @@ template<typename Scalar> void itebd<Scalar>::update_state() {
      */
     auto t_step = tid::tic_scope("step");
     for(auto &U : unitary_time_evolving_operators) {
-        Eigen::Tensor<cx64, 3> twosite_tensor = tools::infinite::opt::time_evolve_state(*tensors.state, U);
+        Eigen::Tensor<Scalar, 3> twosite_tensor = tools::infinite::opt::time_evolve_state(*tensors.state, U);
         tensors.merge_twosite_tensor(twosite_tensor, MergeEvent::GATE, svd::config(status.bond_lim, status.trnc_lim));
         if(&U != &unitary_time_evolving_operators.back()) { tensors.state->swap_AB(); }
     }
-    status.phys_time += abs(status.delta_t.template to_floating_point<cx128>());
+    status.phys_time += abs(status.delta_t.template to_floating_point<CplxHi>());
     tensors.clear_measurements();
 }
 
@@ -82,12 +82,12 @@ template<typename Scalar> void itebd<Scalar>::check_convergence() {
 }
 
 template<typename Scalar> void itebd<Scalar>::check_convergence_time_step() {
-    auto delta_t = status.delta_t.template to_floating_point<cx128>();
-    if(abs(delta_t) <= static_cast<fp128>(settings::itebd::time_step_min)) {
+    auto delta_t = status.delta_t.template to_floating_point<CplxHi>();
+    if(abs(delta_t) <= static_cast<RealHi>(settings::itebd::time_step_min)) {
         status.time_step_has_converged = true;
     } else if(status.bond_limit_has_reached_max and status.entanglement_saturated_for > 0) {
         // TODO : This step is not compatible with switching between real/imag time evolution... I think?
-        status.delta_t                  = std::max<fp128>(static_cast<fp128>(settings::itebd::time_step_min), abs(delta_t) * static_cast<fp128>(0.5));
+        status.delta_t                  = std::max<RealHi>(static_cast<RealHi>(settings::itebd::time_step_min), abs(delta_t) * static_cast<RealHi>(0.5));
         unitary_time_evolving_operators = qm::time::get_twosite_time_evolution_operators<CplxScalar>(delta_t, settings::itebd::suzuki_order, h_evn, h_odd);
         //        state->H->update_evolution_step_size(-status.delta_t, settings::itebd::suzuki_order);
         clear_convergence_status();

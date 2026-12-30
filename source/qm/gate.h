@@ -3,11 +3,13 @@
 #include "math/float.h"
 #include "math/tenx.h"
 #include <array>
+#include <cmath>
 #include <complex>
 #include <deque>
 #include <functional>
 #include <numeric>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,6 +23,12 @@ namespace Eigen {
 }
 enum class GateOp;
 namespace qm {
+
+    // Let the math library reduce the full angle. A rounded 2π loses precision over many rotations.
+    [[nodiscard]] inline CplxHi exp_diagonal_entry(CplxHi z) {
+        if(not std::isfinite(z.imag())) throw std::runtime_error("Non-finite phase in diagonal gate exponential");
+        return std::exp(z);
+    }
 
     /* clang-format off */
     class Gate;
@@ -40,26 +48,30 @@ namespace qm {
     [[nodiscard]] qm::Gate trace_idx(const qm::Gate & gate , const std::vector<long> & idx);
     [[nodiscard]] qm::Gate trace_pos(const qm::Gate & gate , const std::vector<size_t> & pos);
     [[nodiscard]] qm::Gate trace_pos(const qm::Gate & gate , size_t pos);
-    [[nodiscard]] cx64   trace(const qm::Gate & gate);
+    [[nodiscard]] Cplx   trace(const qm::Gate & gate);
     template<auto N>
     [[nodiscard]] qm::Gate trace(const qm::Gate & gate , const std::array<Eigen::IndexPair<Eigen::Index>, N>  & idxpair);
 
 
     class Gate {
-        public:
         protected:
+        void check_dimensions(long rows, long cols) const;
         template<typename scalar_t, typename alpha_t>
             requires tenx::sfinae::is_std_complex_v<scalar_t>
         Eigen::Tensor<scalar_t, 2> exp_internal(const Eigen::Tensor<scalar_t,2> & op_, alpha_t alpha) const;
         enum class Side {L, R};
-//        mutable std::optional<std::vector<Eigen::Tensor<cx64,2>>> op_split;
-//        mutable std::optional<Eigen::Tensor<cx64,2>> cnj = std::nullopt;
-//        mutable std::optional<Eigen::Tensor<cx64,2>> adj = std::nullopt;
-//        mutable std::optional<Eigen::Tensor<cx64,2>> trn = std::nullopt;
+//        mutable std::optional<std::vector<Eigen::Tensor<Cplx,2>>> op_split;
+//        mutable std::optional<Eigen::Tensor<Cplx,2>> cnj = std::nullopt;
+//        mutable std::optional<Eigen::Tensor<Cplx,2>> adj = std::nullopt;
+//        mutable std::optional<Eigen::Tensor<Cplx,2>> trn = std::nullopt;
 
         public:
-        Eigen::Tensor<cx64,2> op;
-        Eigen::Tensor<cx128,2> op_t;
+        Eigen::Tensor<Cplx,2> op;
+        Eigen::Tensor<CplxHi, 2> op_hi;
+        [[nodiscard]] const auto &high_precision_op() const {
+            if constexpr(std::same_as<Cplx, CplxHi>) return op;
+            else return op_hi;
+        }
         std::vector<size_t> pos;
         std::vector<long> dim;
         Gate() = default;
@@ -70,32 +82,44 @@ namespace qm {
             [[maybe_unused]] auto dim_prod = std::accumulate(std::begin(dim), std::end(dim), 1, std::multiplies<>());
             assert(pos.size() == dim.size());
             auto &threads = tenx::threads::get();
-            if constexpr(std::is_same_v<std::decay_t<typename T::Scalar>, cx128>){
-                op.resize(tenx::array2{dim_prod, dim_prod});
-                op.device(*threads->dev) = op_.eval().unaryExpr([](auto z){return std::complex<fp64>(static_cast<fp64>(z.real()), static_cast<fp64>(z.imag()));});
-                op_t.resize(tenx::array2{dim_prod, dim_prod});
-                op_t.device(*threads->dev) = op_.eval(); //eval().unaryExpr([](auto z){return std::complex<fp128>(z.real(), z.imag());}); // template .cast<cx128>();
-            }else if (std::is_same_v<std::decay_t<typename T::Scalar>, cx64>){
-                op.resize(tenx::array2{dim_prod, dim_prod});
-                op.device(*threads->dev) = op_.eval();
+            op.resize(tenx::array2{dim_prod, dim_prod});
+            op.device(*threads->dev) = op_.eval().template cast<Cplx>();
+            if constexpr(!std::same_as<Cplx, CplxHi> && std::same_as<typename T::Scalar, CplxHi>) {
+                op_hi.resize(tenx::array2{dim_prod, dim_prod});
+                op_hi.device(*threads->dev) = op_.eval();
             }
         }
         template<typename T>
         Gate(const Eigen::EigenBase<T> & op_, std::vector<size_t> pos_, std::vector<long> dim_)
             : Gate(tenx::TensorCast(op_), std::move(pos_), std::move(dim_)) {}
 
-        explicit Gate(const Eigen::Tensor<cx64,2> & op_, std::vector<size_t> pos_, std::vector<long> dim_, cx64 alpha);
-        explicit Gate(const Eigen::Tensor<cx64,2> & op_, std::vector<size_t> pos_, std::vector<long> dim_, cx128 alpha);
-        explicit Gate(const Eigen::Tensor<cx128,2> & op_, std::vector<size_t> pos_, std::vector<long> dim_, cx64 alpha);
-        explicit Gate(const Eigen::Tensor<cx128,2> & op_, std::vector<size_t> pos_, std::vector<long> dim_, cx128 alpha);
+        template<typename Scalar, typename Alpha>
+        explicit Gate(const Eigen::Tensor<Scalar, 2> &matrix, std::vector<size_t> positions, std::vector<long> dimensions, Alpha alpha)
+            : pos(std::move(positions)), dim(std::move(dimensions)) {
+            check_dimensions(matrix.dimension(0), matrix.dimension(1));
+            if constexpr(!std::same_as<Cplx, CplxHi> &&
+                         (std::same_as<Scalar, CplxHi> || std::same_as<Alpha, CplxHi>)) {
+                if constexpr(std::same_as<Scalar, CplxHi>)
+                    op_hi = exp_internal(matrix, static_cast<CplxHi>(alpha));
+                else
+                    op_hi = exp_internal(tenx::asScalarType<CplxHi>(matrix), static_cast<CplxHi>(alpha));
+                op = op_hi.template cast<Cplx>();
+            } else {
+                op = exp_internal(matrix, static_cast<Cplx>(alpha));
+            }
+        }
 
-        [[nodiscard]] Gate exp(cx64 alpha) const;
-        [[nodiscard]] Gate exp(cx128 alpha) const;
-        [[nodiscard]] bool isUnitary(double prec = 1e-12) const;
-        [[nodiscard]] Eigen::Tensor<cx64,2> conjugate() const;
-        [[nodiscard]] Eigen::Tensor<cx64,2> transpose() const;
-        [[nodiscard]] Eigen::Tensor<cx64,2> adjoint() const;
-        [[nodiscard]] Eigen::Tensor<cx64,2> unaryOp(GateOp unop) const;
+        template<typename Alpha>
+        [[nodiscard]] Gate exp(Alpha alpha) const {
+            if(op_hi.size()) return Gate(op_hi, pos, dim, alpha);
+            return Gate(op, pos, dim, alpha);
+        }
+        [[nodiscard]] bool isUnitary() const;
+        [[nodiscard]] bool isUnitary(Real tolerance) const;
+        [[nodiscard]] Eigen::Tensor<Cplx,2> conjugate() const;
+        [[nodiscard]] Eigen::Tensor<Cplx,2> transpose() const;
+        [[nodiscard]] Eigen::Tensor<Cplx,2> adjoint() const;
+        [[nodiscard]] Eigen::Tensor<Cplx,2> unaryOp(GateOp unop) const;
         [[nodiscard]] Gate insert(const Gate & other) const;
         [[nodiscard]] Gate connect_above(const Gate & other) const;
         [[nodiscard]] Gate connect_below(const Gate & other) const;
@@ -104,7 +128,7 @@ namespace qm {
         [[nodiscard]] Gate trace_idx(const std::vector<long> & idx_) const;
         [[nodiscard]] Gate trace_pos(const std::vector<size_t> & pos_) const;
         [[nodiscard]] Gate trace_pos(size_t pos_) const;
-        [[nodiscard]] cx64 trace() const;
+        [[nodiscard]] Cplx trace() const;
         template<auto rank, Side s = Side::R>
         [[nodiscard]] std::array<long,rank> shape() const;
         template<auto rank>
@@ -140,8 +164,11 @@ namespace qm {
         public:
         std::deque<Swap>       swaps;
         std::deque<Rwap>       rwaps; // swaps sequence and reverse swap sequence
-        [[nodiscard]] SwapGate exp(cx64 alpha) const;
-        [[nodiscard]] SwapGate exp(cx128 alpha) const;
+        template<typename Alpha>
+        [[nodiscard]] SwapGate exp(Alpha alpha) const {
+            if(op_hi.size()) return SwapGate(op_hi, pos, dim, alpha);
+            return SwapGate(op, pos, dim, alpha);
+        }
         void                   generate_swap_sequences();
         size_t                 cancel_swaps(std::deque<Rwap> &other_rwaps);
         size_t                 cancel_rwaps(std::deque<Swap> &other_swaps);
@@ -149,18 +176,13 @@ namespace qm {
 
     class MpoGate : public Gate {
         protected:
-        std::vector<Eigen::Tensor<cx64, 4>> ops;
+        std::vector<Eigen::Tensor<Cplx, 4>> ops;
 
         public:
         [[nodiscard]] MpoGate                insert(const MpoGate &other) const;
         [[nodiscard]] MpoGate                insert(const Gate &other) const;
-        [[nodiscard]] Eigen::Tensor<cx64, 4> get_op();
-        [[nodiscard]] Eigen::Tensor<cx64, 4> get_op(const std::vector<size_t> &pos);
+        [[nodiscard]] Eigen::Tensor<Cplx, 4> get_op();
+        [[nodiscard]] Eigen::Tensor<Cplx, 4> get_op(const std::vector<size_t> &pos);
         [[nodiscard]] Gate                   split() const; /*!< Split into individual sites with svd */
     };
-
-    extern template Eigen::Tensor<cx64, 2>  Gate::exp_internal(const Eigen::Tensor<cx64, 2> &op_, cx64 alpha) const;
-    extern template Eigen::Tensor<cx64, 2>  Gate::exp_internal(const Eigen::Tensor<cx64, 2> &op_, cx128 alpha) const;
-    extern template Eigen::Tensor<cx128, 2> Gate::exp_internal(const Eigen::Tensor<cx128, 2> &op_, cx64 alpha) const;
-    extern template Eigen::Tensor<cx128, 2> Gate::exp_internal(const Eigen::Tensor<cx128, 2> &op_, cx128 alpha) const;
 }

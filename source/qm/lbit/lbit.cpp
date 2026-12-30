@@ -8,7 +8,7 @@
 #include "config/enums/LbitCircuitGateWeightKind.h"
 #include "config/enums/MeanType.h"
 #include "config/enums/NormPolicy.h"
-#include "config/enums/StateInitType.h"
+#include "config/enums/ScalarDomain.h"
 // #include "config/settings.h"
 #include "config/settings.h"
 #include "debug/exceptions.h"
@@ -19,6 +19,7 @@
 #include "math/fit.h"
 #include "math/float.h"
 #include "math/linalg.h"
+#include "math/linalg/matrix/kronecker.h"
 #include "math/num.h"
 #include "math/rnd.h"
 #include "math/stat.h"
@@ -37,12 +38,25 @@
 #include <fmt/ranges.h>
 #include <h5pp/h5pp.h>
 #include <unordered_set>
+#include <utility>
 #include <unsupported/Eigen/MatrixFunctions>
 #include <vector>
 
 namespace settings {
     inline constexpr bool debug_circuit   = false;
     inline constexpr bool verbose_circuit = false;
+}
+
+namespace {
+    Real circuit_gate_tolerance(Eigen::Index dimension) {
+        return settings::numeric::gate_tolerance<Real>() * static_cast<Real>(dimension);
+    }
+
+    Real layer_tolerance(const std::vector<qm::Gate> &layer) {
+        Real tolerance = 0;
+        for(const auto &gate : layer) tolerance += circuit_gate_tolerance(gate.op.dimension(0));
+        return tolerance;
+    }
 }
 
 qm::lbit::UnitaryGateProperties::UnitaryGateProperties(const std::vector<double> &h)
@@ -161,62 +175,63 @@ qm::Gate qm::lbit::get_unitary_2site_gate(const UnitaryGateParameters &u) {
         c  σ+σ- +
         c* σ-σ+
     */
-    constexpr bool kroneckerSwap = false;
-    static auto    SZ            = qm::spin::half::gen_twobody_spins(qm::spin::half::sz, kroneckerSwap); // We use these as matrices
-    static auto    SP            = qm::spin::half::gen_twobody_spins(qm::spin::half::sp, kroneckerSwap); // We use these as matrices
-    static auto    SM            = qm::spin::half::gen_twobody_spins(qm::spin::half::sm, kroneckerSwap); // We use these as matrices
-    static auto    ID            = qm::spin::half::gen_twobody_spins(qm::spin::half::id, kroneckerSwap); // We use these as matrices
-    static auto    N             = std::vector<Eigen::Matrix4cd>{0.5 * (ID[0] + SZ[0]), 0.5 * (ID[1] + SZ[1])};
-    static auto    spin_dims     = std::vector<long>{2l, 2l};
+    using Spin    = Eigen::Matrix<Cplx, 2, 2>;
+    using TwoSite = Eigen::Matrix<Cplx, 4, 4>;
+    static const auto id = qm::spin::half::get_id<Spin>();
+    static const auto sz = qm::spin::half::get_sz<Spin>();
+    static const auto sp = qm::spin::half::get_sp<Spin>();
+    static const auto sm = qm::spin::half::get_sm<Spin>();
+    static const TwoSite identity = linalg::matrix::kronecker(id, id);
+    static const TwoSite sz0 = linalg::matrix::kronecker(sz, id);
+    static const TwoSite sz1 = linalg::matrix::kronecker(id, sz);
+    static const TwoSite szsz = sz0 * sz1;
+    static const TwoSite exchange = linalg::matrix::kronecker(sp, sm);
+    static const std::vector<long> spin_dims{2, 2};
 
-    auto M = Eigen::Matrix4cd();
+    // Circuit parameters are stored as doubles. Convert them before forming the generator.
+    const auto coupling = static_cast<Real>(u.l);
+    const auto mixing   = static_cast<Cplx>(u.c);
+    const std::array<Real, 4> theta{static_cast<Real>(u.theta[0]), static_cast<Real>(u.theta[1]),
+                                    static_cast<Real>(u.theta[2]), static_cast<Real>(u.theta[3])};
+    TwoSite M;
     switch(u.mkind) {
             /* clang-format off */
         case LbitCircuitGateMatrixKind::MATRIX_V1: {
-            M =   u.theta[0] * 0.25 * (ID[0] + SZ[0] + SZ[1] + u.l * SZ[0] * SZ[1])
-                + u.theta[1] * 0.25 * (ID[0] - SZ[0] + SZ[1] - u.l * SZ[0] * SZ[1])
-                + u.theta[2] * 0.25 * (ID[0] + SZ[0] - SZ[1] - u.l * SZ[0] * SZ[1])
-                + u.theta[3] * 0.25 * (ID[0] - SZ[0] - SZ[1] + u.l * SZ[0] * SZ[1])
-                + u.c * SP[0] * SM[1] + std::conj(u.c) * SM[0] * SP[1];
+            M =   theta[0] * Real{0.25} * (identity + sz0 + sz1 + coupling * szsz)
+                + theta[1] * Real{0.25} * (identity - sz0 + sz1 - coupling * szsz)
+                + theta[2] * Real{0.25} * (identity + sz0 - sz1 - coupling * szsz)
+                + theta[3] * Real{0.25} * (identity - sz0 - sz1 + coupling * szsz)
+                + mixing * exchange + std::conj(mixing) * exchange.adjoint();
             break;
         }
         case LbitCircuitGateMatrixKind::MATRIX_V2: {
-            M =   u.theta[0] * 0.5 * SZ[0]
-                + u.theta[1] * 0.5 * SZ[1]
-                + u.theta[2] * 0.5 * SZ[0] * SZ[1] * u.l
-                + u.c * SP[0] * SM[1] + std::conj(u.c) * SM[0] * SP[1];
+            M =   theta[0] * Real{0.5} * sz0
+                + theta[1] * Real{0.5} * sz1
+                + theta[2] * Real{0.5} * szsz * coupling
+                + mixing * exchange + std::conj(mixing) * exchange.adjoint();
             break;
         }
-        case LbitCircuitGateMatrixKind::MATRIX_V3:{
-            M =   u.theta[0] * 0.5 * SZ[0]
-                + u.theta[1] * 0.5 * SZ[1]
-                + u.l   * 0.5 * SZ[0] * SZ[1]
-                + u.c * SP[0] * SM[1] + std::conj(u.c) * SM[0] * SP[1];
+        case LbitCircuitGateMatrixKind::MATRIX_V3: {
+            M =   theta[0] * Real{0.5} * sz0
+                + theta[1] * Real{0.5} * sz1
+                + coupling * Real{0.5} * szsz
+                + mixing * exchange + std::conj(mixing) * exchange.adjoint();
             break;
         }
         /* clang-format on */
         default: throw except::runtime_error("Unrecognized gate matrix kind: {}", enum2sv(u.mkind));
     }
 
-    // Here we shuffle to get the correct underlying index pattern: Sites are contracted left-to right, but
-    // the kronecker product that generated two-site gates above has indexed right-to-left
-    //         1                   3      2              2      3                1
-    //         |                   |      |              |      |                |
-    //   [     M     ]  --->    [     M      ]   --->  [    M     ]  --->  [     M     ]
-    //         |                   |      |              |      |                |
-    //         0                   1      0              0      1                0
-    //        Eigen::Tensor<cx64, 2> M_shuffled = tenx::TensorMap(M, 2, 2, 2, 2).shuffle(tenx::array4{1, 0, 3, 2}).reshape(tenx::array2{4, 4});
-    //        Eigen::MatrixXcd       expifwM     = (-1.0i * u.f * u.w * tenx::MatrixMap(M_shuffled)).exp();
-    Eigen::MatrixXcd       expifwM_unshuffled = (-1.0i * u.f * u.w * M).exp();
-    Eigen::Tensor<cx64, 2> expifwM            = tenx::TensorMap(expifwM_unshuffled, 2, 2, 2, 2).shuffle(tenx::array4{1, 0, 3, 2}).reshape(tenx::array2{4, 4});
+    // The Kronecker product orders the right site first in column-major storage.
+    // Swap the site indices on both legs to match the left-to-right MPS contraction order.
+    const auto scale = static_cast<Real>(u.f) * static_cast<Real>(u.w);
+    Eigen::Matrix<Cplx, Eigen::Dynamic, Eigen::Dynamic> expifwM_unshuffled = (Cplx{0, -scale} * M).exp();
+    Eigen::Tensor<Cplx, 2> expifwM = tenx::TensorMap(expifwM_unshuffled, 2, 2, 2, 2).shuffle(tenx::array4{1, 0, 3, 2}).reshape(tenx::array2{4, 4});
     if constexpr(settings::debug) {
-        // Sanity check
-        if(not tenx::MatrixMap(expifwM).isUnitary()) throw except::logic_error("expifM is not unitary!");
-        //        if(not expifwM.isUnitary()) throw except::logic_error("expifM is not unitary!");
+        if(not tenx::MatrixMap(expifwM).isUnitary(circuit_gate_tolerance(expifwM.dimension(0))))
+            throw except::logic_error("The two-site l-bit gate at sites {} is not unitary", u.sites);
     }
-    //    tools::log->info("exp(-ifwM): {}", linalg::matrix::to_string(expifwM_unshuffled, 8));
     return {expifwM, std::vector<size_t>{u.sites.front(), u.sites.back()}, spin_dims};
-    //    return {tenx::TensorMap(expifwM), std::vector<size_t>{u.sites.front(), u.sites.back()}, spin_dims};
 }
 
 std::vector<qm::Gate> qm::lbit::create_unitary_2site_gate_layer(const qm::lbit::UnitaryGateProperties &u) {
@@ -256,7 +271,7 @@ std::vector<qm::Gate> qm::lbit::create_unitary_2site_gate_layer(const qm::lbit::
     if constexpr(settings::debug) {
         // Sanity check
         for(const auto &g : gates)
-            if(not tenx::MatrixMap(g.op).isUnitary()) throw except::logic_error("u is not unitary!");
+            if(not g.isUnitary(circuit_gate_tolerance(g.op.dimension(0)))) throw except::logic_error("u is not unitary!");
     }
     u.layer_count += 1;
     return gates;
@@ -326,11 +341,11 @@ std::vector<qm::Gate> qm::lbit::create_unitary_2site_gate_layer(const qm::lbit::
  *
  * Step 4: Add a dummy index with dimension 1 to the remaining right-most gate, to convert it to an mpo.
  */
-std::vector<Eigen::Tensor<cx64, 4>> qm::lbit::get_unitary_mpo_layer(const std::vector<qm::Gate> &ulayer, std::optional<svd::config> cfg) {
+std::vector<Eigen::Tensor<Cplx, 4>> qm::lbit::get_unitary_mpo_layer(const std::vector<qm::Gate> &ulayer, std::optional<svd::config> cfg) {
     if(ulayer.empty()) return {};
     if(ulayer.size() <= 1) throw except::logic_error("Can't make MPO's with less than two gates");
     auto t_mpolayer = tid::tic_scope("mpo-layer");
-    auto mpos       = std::vector<Eigen::Tensor<cx64, 4>>(ulayer.size() + 1); // L-1 gates in the unitary circuit
+    auto mpos       = std::vector<Eigen::Tensor<Cplx, 4>>(ulayer.size() + 1); // L-1 gates in the unitary circuit
     if(not cfg.has_value()) cfg = svd::config();
     if(not cfg->svd_lib) cfg->svd_lib = svd::lib::lapack;
     if(not cfg->svd_rtn) cfg->svd_rtn = svd::rtn::geauto;
@@ -344,8 +359,8 @@ std::vector<Eigen::Tensor<cx64, 4>> qm::lbit::get_unitary_mpo_layer(const std::v
     auto        dims4  = ugate0.shape<4>();                                               // Original shape of the gate
     auto        dims5  = std::array<long, 5>{1, dims4[0], dims4[1], dims4[2], dims4[3]};  // Shape including the dummy index
     auto        shuf5  = std::array<long, 5>{0, 1, 3, 2, 4};                              // Shuffling to prepare for SVD
-    auto        gate5  = Eigen::Tensor<cx64, 5>(ugate0.op.reshape(dims5).shuffle(shuf5)); // The gate including dummy index
-    auto        gate3  = Eigen::Tensor<cx64, 3>();                                        // Temporary used in step 2
+    auto        gate5  = Eigen::Tensor<Cplx, 5>(ugate0.op.reshape(dims5).shuffle(shuf5)); // The gate including dummy index
+    auto        gate3  = Eigen::Tensor<Cplx, 3>();                                        // Temporary used in step 2
 
     // There are L-1 gates on a single layer of the unitary circuit
     for(size_t gidx = 0; gidx < ulayer.size() /* == L-1 */; ++gidx) {
@@ -358,7 +373,7 @@ std::vector<Eigen::Tensor<cx64, 4>> qm::lbit::get_unitary_mpo_layer(const std::v
         dims4             = ugate.shape<4>(); // Original shape of the gate
 
         if constexpr(settings::debug_circuit) {
-            if(not ugate.isUnitary()) throw except::runtime_error("get_unitary_mpo_layer: ugate[pos:{}] is not unitary", ugate.pos);
+            if(not ugate.isUnitary(circuit_gate_tolerance(ugate.op.dimension(0)))) throw except::runtime_error("get_unitary_mpo_layer: ugate[pos:{}] is not unitary", ugate.pos);
         }
 
         if((gidx % 2) == 0 /* even */) {
@@ -383,7 +398,7 @@ std::vector<Eigen::Tensor<cx64, 4>> qm::lbit::get_unitary_mpo_layer(const std::v
     return mpos;
 }
 
-std::vector<Eigen::Tensor<cx64, 4>> qm::lbit::get_unitary_mpo_layer(const UnitaryGateProperties &u) {
+std::vector<Eigen::Tensor<Cplx, 4>> qm::lbit::get_unitary_mpo_layer(const UnitaryGateProperties &u) {
     return get_unitary_mpo_layer(create_unitary_2site_gate_layer(u));
 }
 
@@ -397,14 +412,14 @@ std::vector<Eigen::Tensor<Scalar, 4>> qm::lbit::merge_unitary_mpo_layers(const s
     return mpo_merged;
 }
 
-// Eigen::Tensor<cx64, 2> qm::lbit::get_unitary_layer_as_tensor_old(const std::vector<qm::Gate> &unitary_layer) {
+// Eigen::Tensor<Cplx, 2> qm::lbit::get_unitary_layer_as_tensor_old(const std::vector<qm::Gate> &unitary_layer) {
 //     auto cfg                 = svd::config();
 //     cfg.svd_lib              = svd::lib::lapacke;
 //     cfg.svd_rtn              = svd::rtn::geauto;
 //     cfg.rank_max             = 256;
 //     cfg.truncation_limit     = 1e-14;
 //     cfg.switchsize_gesdd     = settings::solvers::svd::switchsize_bdc;
-//     auto           mpo_layer = Eigen::Tensor<cx64, 4>();
+//     auto           mpo_layer = Eigen::Tensor<Cplx, 4>();
 //     constexpr auto con2      = tenx::idx({1}, {0});
 //     constexpr auto shf6      = tenx::array6{0, 3, 1, 4, 2, 5};
 //     for(const auto &mpo : get_unitary_mpo_layer(unitary_layer, cfg)) {
@@ -415,18 +430,18 @@ std::vector<Eigen::Tensor<Scalar, 4>> qm::lbit::merge_unitary_mpo_layers(const s
 //         auto                   dimL = mpo_layer.dimensions();
 //         auto                   dimR = mpo.dimensions();
 //         auto                   shp4 = tenx::array4{dimL[0], dimR[1], dimL[2] * dimR[2], dimL[3] * dimR[3]};
-//         Eigen::Tensor<cx64, 4> tmp  = mpo_layer.contract(mpo, con2).shuffle(shf6).reshape(shp4);
+//         Eigen::Tensor<Cplx, 4> tmp  = mpo_layer.contract(mpo, con2).shuffle(shf6).reshape(shp4);
 //         mpo_layer                   = tmp;
 //     }
 //     auto shf4         = tenx::array4{0, 3, 1, 2}; // cast to matrix assuming that the virtual bonds have dimension 1
 //     auto shp2         = tenx::array2{mpo_layer.dimension(0) * mpo_layer.dimension(3), mpo_layer.dimension(2) * mpo_layer.dimension(1)};
-//     auto tensor_layer = Eigen::Tensor<cx64, 2>(mpo_layer.shuffle(shf4).reshape(shp2));
+//     auto tensor_layer = Eigen::Tensor<Cplx, 2>(mpo_layer.shuffle(shf4).reshape(shp2));
 //     if constexpr(settings::debug_circuit)
 //         if(not tenx::MatrixMap(tensor_layer).isUnitary(1e-12)) throw except::logic_error("get_unitary_layer_as_tensor: tensor_layer is not unitary");
 //     return tensor_layer;
 // }
 
-Eigen::Tensor<cx64, 2> qm::lbit::get_unitary_layer_as_tensor(const std::vector<qm::Gate> &unitary_layer) {
+Eigen::Tensor<Cplx, 2> qm::lbit::get_unitary_layer_as_tensor(const std::vector<qm::Gate> &unitary_layer) {
     /* We apply gates from top to bottom
      *   ---A0----A1----A2----A3--       ...
      *      |     |     |     |
@@ -477,12 +492,12 @@ Eigen::Tensor<cx64, 2> qm::lbit::get_unitary_layer_as_tensor(const std::vector<q
     }
 
     if constexpr(settings::debug_circuit)
-        if(not tenx::MatrixMap(fullgate.op).isUnitary(1e-12)) throw except::logic_error("get_unitary_layer_as_tensor: tensor_layer is not unitary");
+        if(not fullgate.isUnitary(layer_tolerance(unitary_layer))) throw except::logic_error("get_unitary_layer_as_tensor: tensor_layer is not unitary");
     return fullgate.op;
 }
 
-Eigen::Tensor<cx64, 2> qm::lbit::get_unitary_circuit_as_tensor(const std::vector<std::vector<qm::Gate>> &unitary_circuit) {
-    Eigen::Tensor<cx64, 2> all_layers;
+Eigen::Tensor<Cplx, 2> qm::lbit::get_unitary_circuit_as_tensor(const std::vector<std::vector<qm::Gate>> &unitary_circuit) {
+    Eigen::Tensor<Cplx, 2> all_layers;
     double                 rss_start = 0;
     double                 hwm_start = 0;
     auto                   printlog  = [&](size_t lidx, double t) -> void {
@@ -513,81 +528,100 @@ Eigen::Tensor<cx64, 2> qm::lbit::get_unitary_circuit_as_tensor(const std::vector
         all_layers = tenx::gemm(get_unitary_layer_as_tensor(layer), all_layers);
         printlog(lidx, t_con->get_last_interval());
     }
-    if constexpr(settings::debug_circuit)
-        if(not tenx::MatrixMap(all_layers).isUnitary(1e-12)) throw except::logic_error("get_unitary_circuit_as_tensor: all_layers is not unitary");
+    if constexpr(settings::debug_circuit) {
+        // Accumulate the layer errors and the rounding from each dense matrix product.
+        Real tolerance = 0;
+        for(const auto &layer : unitary_circuit) tolerance += layer_tolerance(layer);
+        if(unitary_circuit.size() > 1)
+            tolerance += settings::numeric::gate_tolerance<Real>() * static_cast<Real>(all_layers.dimension(0)) * static_cast<Real>(unitary_circuit.size() - 1);
+        if(not tenx::MatrixMap(all_layers).isUnitary(tolerance)) throw except::logic_error("get_unitary_circuit_as_tensor: all_layers is not unitary");
+    }
     return all_layers;
 }
 
-Eigen::Tensor<cx64, 2> qm::lbit::get_time_evolution_operator(cx128 delta_t, const Eigen::Tensor<cx64, 2> &H) {
-    // Given a matrix H, this returns exp(delta_t * H)
-    // For time evolution, just make sure delta_t = -i*d,  where d is a (small) real positive number.
-    auto dt = cx64(static_cast<fp64>(delta_t.real()), static_cast<fp64>(delta_t.imag()));
-    // TODO: Check if delta_t should be multiplied by -1.0i
-    tools::log->warn("qm::lbit::get_time_evolution_operator: Should delta_t be multiplied by -1.0i here?");
-    return tenx::TensorCast((dt * tenx::MatrixMap(H)).exp());
+Eigen::Tensor<Cplx, 2> qm::lbit::get_time_evolution_operator(CplxHi alpha, const Eigen::Tensor<Cplx, 2> &H) {
+    return tenx::TensorCast((static_cast<Cplx>(alpha) * tenx::MatrixMap(H)).exp());
 }
 
-std::vector<qm::Gate> qm::lbit::get_time_evolution_gates(cx128 delta_t, const std::vector<qm::Gate> &hams_nsite) {
+Eigen::VectorX<CplxHi> qm::lbit::get_time_evolution_diagonal(CplxHi delta_t, Eigen::VectorX<CplxHi> energies) {
+    const auto alpha = CplxHi{0, -1} * delta_t;
+    energies *= alpha;
+    // Subtract the largest log-amplitude before exponentiating. The largest factor then has
+    // modulus one, and normalization of the evolved state removes the common scale.
+    const auto max_log_amplitude = energies.real().maxCoeff();
+    for(auto &exponent : energies) exponent = qm::exp_diagonal_entry(exponent - max_log_amplitude);
+    return energies;
+}
+
+namespace {
+    template<typename GateType>
+    GateType get_time_evolution_gate(CplxHi delta_t, const GateType &hamiltonian) {
+        const auto &high = hamiltonian.high_precision_op();
+        const auto &op   = hamiltonian.op;
+        const bool use_high = high.size() != 0;
+        const bool real_time = delta_t.imag() == 0;
+        if(real_time && (use_high ? tenx::isReal(high) : tenx::isReal(op))) {
+            auto gate = hamiltonian.exp(CplxHi{0, -1} * delta_t);
+            if constexpr(settings::debug) {
+                if(not gate.isUnitary()) throw except::runtime_error("Time evolution operator at pos {} is not unitary", gate.pos);
+            }
+            return gate;
+        }
+
+        // Only diagonal gates admit a direct shift of the log-amplitudes.
+        const bool diagonal = use_high ? tenx::isDiagonal(high, 0) : tenx::isDiagonal(op, 0);
+        if(not diagonal) return hamiltonian.exp(CplxHi{0, -1} * delta_t);
+
+        Eigen::VectorX<CplxHi> energies;
+        if(use_high)
+            energies = tenx::MatrixMap(high).diagonal();
+        else
+            energies = tenx::MatrixMap(op).diagonal().template cast<CplxHi>();
+        const auto factors = qm::lbit::get_time_evolution_diagonal(delta_t, std::move(energies));
+        return GateType(factors.asDiagonal().toDenseMatrix(), hamiltonian.pos, hamiltonian.dim);
+    }
+}
+
+std::vector<qm::Gate> qm::lbit::get_time_evolution_gates(CplxHi delta_t, const std::vector<qm::Gate> &hams_nsite) {
     std::vector<Gate> time_evolution_gates;
     time_evolution_gates.reserve(hams_nsite.size());
-    for(auto &h : hams_nsite) {
-        time_evolution_gates.emplace_back(h.exp(cx128(-1.0i) * delta_t)); // exp(-i * delta_t * h)
-    }
-    if constexpr(settings::debug) {
-        for(auto &t : time_evolution_gates)
-            if(not t.isUnitary(Eigen::NumTraits<double>::dummy_precision() * static_cast<double>(t.op_t.dimension(0)))) {
-                throw except::runtime_error("Time evolution operator at pos {} is not unitary:\n{}", t.pos, linalg::tensor::to_string(t.op));
-            }
-    }
+    for(const auto &h : hams_nsite) time_evolution_gates.emplace_back(get_time_evolution_gate(delta_t, h));
     return time_evolution_gates;
 }
 
-std::vector<qm::SwapGate> qm::lbit::get_time_evolution_swap_gates(cx128 delta_t, const std::vector<qm::SwapGate> &hams_nsite) {
+std::vector<qm::SwapGate> qm::lbit::get_time_evolution_swap_gates(CplxHi delta_t, const std::vector<qm::SwapGate> &hams_nsite) {
     std::vector<SwapGate> time_evolution_swap_gates;
     time_evolution_swap_gates.reserve(hams_nsite.size());
     for(const auto &h : hams_nsite) {
-        time_evolution_swap_gates.emplace_back(h.exp(cx128(-1.0i) * delta_t)); // exp(-i * delta_t * h)
+        time_evolution_swap_gates.emplace_back(get_time_evolution_gate(delta_t, h));
         time_evolution_swap_gates.back().generate_swap_sequences();
-    }
-    if constexpr(settings::debug) {
-        for(auto &t : time_evolution_swap_gates)
-            if(not t.isUnitary(Eigen::NumTraits<double>::dummy_precision() * static_cast<double>(t.op.dimension(0)))) {
-                throw except::runtime_error("Time evolution operator at pos {} is not unitary:\n{}", t.pos, linalg::tensor::to_string(t.op));
-            }
     }
     return time_evolution_swap_gates;
 }
 
-std::vector<Eigen::Tensor<cx64, 2>> qm::lbit::get_time_evolution_operators_2site(size_t sites, cx128 delta_t,
-                                                                                 const std::vector<Eigen::Tensor<cx64, 2>> &hams_2site) {
-    // In l-bit systems we are aldready in a diagonal basis, so h_{j,j+1} and h_{j+1,j+2} commute. Therefore, we can immediately use the relation
-    //      exp(-i*dt *[h_{j,j+1} + h_{j+1,j+2} + ... + h_{L-2, L-1}]) =  exp(-i*dt [h_{j,j+1}]) * exp(-i*dt*[h_{j+1,j+2}]) * ... * exp(-i*dt*[h_{L-2, L-1}])
-    // without passing through the Suzuki-Trotter decomposition.
-    // Here we expect "hams_2site" to contain terms like  h_{j,j+1} + h_{j+1,j+2} + ... + h_{L-2, L-1}.
-
+std::vector<Eigen::Tensor<Cplx, 2>> qm::lbit::get_time_evolution_operators_2site(size_t sites, CplxHi alpha,
+                                                                               const std::vector<Eigen::Tensor<Cplx, 2>> &hams_2site) {
+    // The diagonal terms commute, so exp(alpha * sum_j H_j) is the product of exp(alpha * H_j).
     if(hams_2site.size() != sites - 1) throw except::logic_error("Wrong number of twosite hamiltonians: {}. Expected {}", hams_2site.size(), sites - 1);
 
-    std::vector<Eigen::Tensor<cx64, 2>> time_evolution_operators;
+    std::vector<Eigen::Tensor<Cplx, 2>> time_evolution_operators;
     time_evolution_operators.reserve(sites - 1);
-    for(const auto &h : hams_2site) time_evolution_operators.emplace_back(get_time_evolution_operator(delta_t, h));
+    for(const auto &h : hams_2site) time_evolution_operators.emplace_back(get_time_evolution_operator(alpha, h));
     return time_evolution_operators;
 }
 
-std::vector<Eigen::Tensor<cx64, 2>> qm::lbit::get_time_evolution_operators_3site(size_t sites, cx128 delta_t,
-                                                                                 const std::vector<Eigen::Tensor<cx64, 2>> &hams_3site) {
-    // In l-bit systems we are aldready in a diagonal basis, so h_{i,j,k} and h_{l,m,n} commute. Therefore, we can immediately use the relation
-    // exp(A + B) = exp(A)exp(B)
-    // without passing through the Suzuki-Trotter decomposition.
-
+std::vector<Eigen::Tensor<Cplx, 2>> qm::lbit::get_time_evolution_operators_3site(size_t sites, CplxHi alpha,
+                                                                               const std::vector<Eigen::Tensor<Cplx, 2>> &hams_3site) {
+    // The diagonal terms commute, so each three-site term can be exponentiated independently.
     if(hams_3site.size() != sites - 2) throw except::logic_error("Wrong number of three-site hamiltonians: {}. Expected {}", hams_3site.size(), sites - 2);
 
-    std::vector<Eigen::Tensor<cx64, 2>> time_evolution_operators;
+    std::vector<Eigen::Tensor<Cplx, 2>> time_evolution_operators;
     time_evolution_operators.reserve(sites - 1);
-    for(const auto &h : hams_3site) time_evolution_operators.emplace_back(get_time_evolution_operator(delta_t, h));
+    for(const auto &h : hams_3site) time_evolution_operators.emplace_back(get_time_evolution_operator(alpha, h));
     return time_evolution_operators;
 }
 
-cx64 qm::lbit::get_lbit_2point_correlator2(const std::vector<std::vector<qm::Gate>> &unitary_circuit, const Eigen::Matrix2cd &szi, size_t pos_szi,
+Cplx qm::lbit::get_lbit_2point_correlator2(const std::vector<std::vector<qm::Gate>> &unitary_circuit, const Eigen::Matrix2cd &szi, size_t pos_szi,
                                            const Eigen::Matrix2cd &szj, size_t pos_szj, long len) {
     /*! \brief Calculates the operator overlap = Tr(τ^z_i σ^z_j) / 2^L
         Where
@@ -598,7 +632,7 @@ cx64 qm::lbit::get_lbit_2point_correlator2(const std::vector<std::vector<qm::Gat
     // Generate gates for the operators
     if constexpr(settings::verbose_circuit) tools::log->trace("Computing Tr (τ_{} σ_{}) / 2^L", pos_szi, pos_szj, pos_szj);
 
-    auto result          = cx64(0, 0);
+    auto result          = Cplx(0, 0);
     auto szi_gate        = qm::Gate(szi, {pos_szi}, {2l}); //
     auto szj_gate        = qm::Gate(szj, {pos_szj}, {2l});
     auto intersection    = qm::get_lightcone_intersection(unitary_circuit, pos_szi, pos_szj);
@@ -664,7 +698,7 @@ cx64 qm::lbit::get_lbit_2point_correlator2(const std::vector<std::vector<qm::Gat
         net.push_back(layer_str);
     }
 
-    // In the last step we trace everything down to a cx64
+    // In the last step we trace everything down to a Cplx
     result  = g.trace();
     result /= std::pow(2, g.pos.size()); // Normalize by dividing the trace of each 2x2 identity.
     if constexpr(settings::verbose_circuit) {
@@ -674,7 +708,7 @@ cx64 qm::lbit::get_lbit_2point_correlator2(const std::vector<std::vector<qm::Gat
     return result;
 }
 
-cx64 qm::lbit::get_lbit_2point_correlator3(const std::vector<std::vector<qm::Gate>> &unitary_circuit, const Eigen::Matrix2cd &szi, size_t pos_szi,
+Cplx qm::lbit::get_lbit_2point_correlator3(const std::vector<std::vector<qm::Gate>> &unitary_circuit, const Eigen::Matrix2cd &szi, size_t pos_szi,
                                            const Eigen::Matrix2cd &szj, size_t pos_szj, long len) {
     /*! \brief Calculates the operator overlap O(i,j) = Tr(𝜌'_i σ^z_j) / Tr(𝜌'_i) = Tr(τ^z_i σ^z_j) / 2^L
 
@@ -720,7 +754,7 @@ cx64 qm::lbit::get_lbit_2point_correlator3(const std::vector<std::vector<qm::Gat
     auto t_olap = tid::ur();
     t_olap.tic();
 
-    auto result          = cx64(0, 0);
+    auto result          = Cplx(0, 0);
     auto szi_gate        = qm::Gate(szi, {pos_szi}, {2l}); //
     auto szj_gate        = qm::Gate(szj, {pos_szj}, {2l});
     auto intersection    = qm::get_lightcone_intersection(unitary_circuit, pos_szi, pos_szj);
@@ -913,7 +947,7 @@ cx64 qm::lbit::get_lbit_2point_correlator3(const std::vector<std::vector<qm::Gat
         log.back().append(fmt::format("insert σzj{} ", szj_gate.pos));
         g = szj_gate.connect_below(g);
     }
-    // In the last step we trace everything down to a cx64
+    // In the last step we trace everything down to a Cplx
     result  = g.trace();
     result /= std::pow(2, g.pos.size()); // Normalize by dividing the trace of each 2x2 identity.
     t_olap.toc();
@@ -924,7 +958,7 @@ cx64 qm::lbit::get_lbit_2point_correlator3(const std::vector<std::vector<qm::Gat
     return result;
 }
 
-cx64 qm::lbit::get_lbit_2point_correlator4(const std::vector<Eigen::Tensor<cx64, 4>> &mpo_layer, const Eigen::Matrix2cd &szi, size_t pos_szi,
+Cplx qm::lbit::get_lbit_2point_correlator4(const std::vector<Eigen::Tensor<Cplx, 4>> &mpo_layer, const Eigen::Matrix2cd &szi, size_t pos_szi,
                                            const Eigen::Matrix2cd &szj, size_t pos_szj) {
     /*! \brief Calculates the operator overlap O(i,j) = Tr(𝜌'_i σ^z_j) / Tr(𝜌'_i) = Tr(τ^z_i σ^z_j) / 2^L
 
@@ -1036,13 +1070,13 @@ cx64 qm::lbit::get_lbit_2point_correlator4(const std::vector<Eigen::Tensor<cx64,
     auto t_olap = tid::ur();
     t_olap.tic();
 
-    auto id         = tenx::TensorCast(qm::spin::half::id);
-    auto si         = tenx::TensorCast(szi);
-    auto sj         = tenx::TensorCast(szj);
-    auto result     = Eigen::Tensor<cx64, 2>(1, 1);
-    auto temp2      = Eigen::Tensor<cx64, 2>();
-    auto mpo_dn_opi = Eigen::Tensor<cx64, 4>();
-    auto mpo_up_opj = Eigen::Tensor<cx64, 4>();
+    auto id         = tenx::TensorCast(qm::spin::half::id.cast<Cplx>());
+    auto si         = tenx::TensorCast(szi.cast<Cplx>());
+    auto sj         = tenx::TensorCast(szj.cast<Cplx>());
+    auto result     = Eigen::Tensor<Cplx, 2>(1, 1);
+    auto temp2      = Eigen::Tensor<Cplx, 2>();
+    auto mpo_dn_opi = Eigen::Tensor<Cplx, 4>();
+    auto mpo_up_opj = Eigen::Tensor<Cplx, 4>();
     result.setConstant(1.0);
     auto &threads = tenx::threads::get();
     for(size_t idx = 0; idx < mpo_layer.size(); ++idx) {
@@ -1088,7 +1122,7 @@ Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<s
     */
     auto t_corrmat    = tid::tic_scope("corrmat3");
     auto ssites       = safe_cast<long>(sites);
-    auto lbit_corrmat = Eigen::Tensor<cx64, 2>(ssites, ssites);
+    auto lbit_corrmat = Eigen::Tensor<Cplx, 2>(ssites, ssites);
     for(long j = 0; j < ssites; j++) {
         for(long i = 0; i < ssites; i++) {
             lbit_corrmat(i, j) = qm::lbit::get_lbit_2point_correlator3(unitary_circuit, qm::spin::half::sz, static_cast<size_t>(i), qm::spin::half::sz,
@@ -1111,12 +1145,12 @@ Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<s
             throw except::runtime_error("lbit_corrmat has large imaginary component:\n{}\n", linalg::tensor::to_string(lbit_corrmat, 15));
         }
     }
-    return lbit_corrmat.real();
+    return lbit_corrmat.real().cast<fp64>();
 }
 
-Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<Eigen::Tensor<cx64, 4>> &mpo_layer) {
+Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<Eigen::Tensor<Cplx, 4>> &mpo_layer) {
     auto                   ssites = safe_cast<long>(mpo_layer.size());
-    Eigen::Tensor<cx64, 2> lbit_corrmat(ssites, ssites);
+    Eigen::Tensor<Cplx, 2> lbit_corrmat(ssites, ssites);
 
     /*! \brief Calculates the correlator as an operator overlap O(i,j) = Tr(𝜌_i σ^z_j) / Tr(𝜌_j)
                                                                        = Tr(τ^z_i σ^z_j) / 2^L
@@ -1156,17 +1190,17 @@ Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<E
             throw except::runtime_error("lbit_corrmat has large imaginary component:\n{}\n", linalg::tensor::to_string(lbit_corrmat, 15));
         }
     }
-    return lbit_corrmat.real();
+    return lbit_corrmat.real().cast<fp64>();
 }
 
-Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<std::vector<Eigen::Tensor<cx64, 4>>> &mpo_layers) {
+Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<std::vector<Eigen::Tensor<Cplx, 4>>> &mpo_layers) {
     if(mpo_layers.empty()) throw except::logic_error("mpo layers is empty");
     for(const auto &mpo_layer : mpo_layers) {
         if(mpo_layer.empty()) throw except::logic_error("mpo layer is empty");
         if(mpo_layer.size() != mpo_layers.front().size()) throw except::logic_error("mpo layer size mismatch");
     }
     auto                   ssites = safe_cast<long>(mpo_layers.front().size());
-    Eigen::Tensor<cx64, 2> lbit_corrmat(ssites, ssites);
+    Eigen::Tensor<Cplx, 2> lbit_corrmat(ssites, ssites);
 
     /*! \brief Calculates the correlator as an operator overlap O(i,j) = Tr(𝜌_i σ^z_j) / Tr(𝜌_j)
                                                                        = Tr(τ^z_i σ^z_j) / 2^L
@@ -1185,7 +1219,7 @@ Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<s
     auto t_corrmat = tid::tic_scope("corrmat5");
     for(long i = 0; i < ssites; ++i) {
         lbit_corrmat.chip(i, 0) = qm::lbit::get_lbit_2point_correlator5(mpo_layers, qm::spin::half::sz, static_cast<size_t>(i), qm::spin::half::sz);
-        auto rowsum             = Eigen::Tensor<cx64, 0>(lbit_corrmat.chip(i, 0).sum());
+        auto rowsum             = Eigen::Tensor<Cplx, 0>(lbit_corrmat.chip(i, 0).sum());
         tools::log->info("lbit_corrmat row {}/{} sum: {:12.8f}", i, ssites, rowsum.coeff(0));
     }
 
@@ -1205,16 +1239,16 @@ Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<s
             tools::log->warn("lbit_corrmat has large imaginary component:\n{}\n", linalg::tensor::to_string(lbit_corrmat, 15));
         }
     }
-    return lbit_corrmat.real();
+    return lbit_corrmat.real().cast<fp64>();
 }
-Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix2(const std::vector<std::vector<Eigen::Tensor<cx64, 4>>> &mpo_layers) {
+Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix2(const std::vector<std::vector<Eigen::Tensor<Cplx, 4>>> &mpo_layers) {
     if(mpo_layers.empty()) throw except::logic_error("mpo layers is empty");
     for(const auto &mpo_layer : mpo_layers) {
         if(mpo_layer.empty()) throw except::logic_error("mpo layer is empty");
         if(mpo_layer.size() != mpo_layers.front().size()) throw except::logic_error("mpo layer size mismatch");
     }
     auto                   ssites = safe_cast<long>(mpo_layers.front().size());
-    Eigen::Tensor<cx64, 2> lbit_corrmat(ssites, ssites);
+    Eigen::Tensor<Cplx, 2> lbit_corrmat(ssites, ssites);
 
     /*! \brief Calculates the correlator as an operator overlap O(i,j) = Tr(𝜌_i σ^z_j) / Tr(𝜌_j)
                                                                        = Tr(τ^z_i σ^z_j) / 2^L
@@ -1233,7 +1267,7 @@ Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix2(const std::vector<
     auto t_corrmat = tid::tic_scope("corrmat6");
     for(long i = 0; i < ssites; ++i) {
         lbit_corrmat.chip(i, 0) = qm::lbit::get_lbit_2point_correlator6(mpo_layers, qm::spin::half::sz, static_cast<size_t>(i), qm::spin::half::sz);
-        auto rowsum             = Eigen::Tensor<cx64, 0>(lbit_corrmat.chip(i, 0).sum());
+        auto rowsum             = Eigen::Tensor<Cplx, 0>(lbit_corrmat.chip(i, 0).sum());
         tools::log->info("lbit_corrmat row {}/{} sum: {:12.8f}", i, ssites, rowsum.coeff(0));
     }
 
@@ -1253,7 +1287,7 @@ Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix2(const std::vector<
             tools::log->warn("lbit_corrmat has large imaginary component:\n{}\n", linalg::tensor::to_string(lbit_corrmat, 15));
         }
     }
-    return lbit_corrmat.real();
+    return lbit_corrmat.real().cast<fp64>();
 }
 
 Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<std::vector<qm::Gate>> &unitary_circuit, size_t sites, size_t max_num_states,
@@ -1297,15 +1331,15 @@ Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<s
         return -1l;
     };
 
-    auto state            = StateFinite<fp64>(AlgorithmType::fLBIT, sites, 0, 2);
+    // The product state is real, but U† and U can generate complex amplitudes.
+    StateFinite<Cplx> state(AlgorithmType::fLBIT, sites, 0, 2);
     if(sites >= std::numeric_limits<size_t>::digits)
         throw except::logic_error("Too many sites to enumerate basis states exactly: {} >= {}", sites, std::numeric_limits<size_t>::digits);
     auto num_states = size_t{1} << sites;
     if(num_states > static_cast<size_t>(std::numeric_limits<Eigen::Index>::max()))
         throw except::logic_error("Too many basis states for Eigen::Index: 2^{} = {}", sites, num_states);
     auto ssites = safe_cast<Eigen::Index>(sites);
-    auto szi              = tenx::TensorCast(qm::spin::half::sz.real());
-    auto szj              = tenx::TensorCast(qm::spin::half::sz.real());
+    const auto sz         = qm::spin::half::get_sz<Eigen::Tensor<Cplx, 2>>();
     auto lbit_corrmat_vec = std::vector<Eigen::Tensor<fp64, 2>>();
     auto lbit_corrmat_avg = Eigen::Tensor<fp64, 2>(ssites, ssites);
     auto lbit_corrmat_typ = Eigen::Tensor<fp64, 2>(ssites, ssites);
@@ -1333,18 +1367,18 @@ Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<s
         t_r.tic();
         auto bstr = std::to_string(b);
         tools::finite::mps::init::set_product_state_on_axis_using_pattern(
-            state, tools::finite::mps::StateInitConfig{.type = StateInitType::REAL, .axis = "x", .use_eigenspinors = false, .bond_lim = 1, .pattern = bstr});
-        auto lbit_corrmat = Eigen::Tensor<cx64, 2>(ssites, ssites);
+            state, tools::finite::mps::StateInitConfig{.domain = ScalarDomain::REAL, .axis = "x", .use_eigenspinors = false, .bond_lim = 1, .pattern = bstr});
+        auto lbit_corrmat = Eigen::Tensor<Cplx, 2>(ssites, ssites);
         lbit_corrmat.setZero();
-        StateFinite<fp64> state_ud = state;
+        StateFinite<Cplx> state_ud = state;
         tools::finite::mps::apply_circuit(state_ud, unitary_circuit, CircuitOp::ADJ, false, GateMove::ON, svd_cfg); // Apply U† on state_ud
         bond_maxu = std::max<long>(bond_maxu, state_ud.get_largest_bond());
         t_r.toc();
 
         for(long i = 0; i < ssites; i++) {
             t_i.tic();
-            StateFinite<fp64> state_i = state_ud;   // Make a copy of state_ud
-            state_i.get_mps_site(i).apply_mpo(szi); // Apply σ^z_i on state_i
+            StateFinite<Cplx> state_i = state_ud;
+            state_i.get_mps_site(i).apply_mpo(sz); // Apply σ^z_i on state_i
             t_i_u.tic();
 
             tools::finite::mps::apply_circuit(state_i, unitary_circuit, CircuitOp::NONE, false, GateMove::ON, svd_cfg); // Apply U on state_i
@@ -1367,15 +1401,15 @@ Eigen::Tensor<fp64, 2> qm::lbit::get_lbit_correlation_matrix(const std::vector<s
                     }
                 }
 
-                StateFinite<fp64> state_j = state;
-                state_j.get_mps_site(j).apply_mpo(szj); // Apply σ^z_j on state j
+                StateFinite<Cplx> state_j = state;
+                state_j.get_mps_site(j).apply_mpo(sz); // Apply σ^z_j on state j
                 bond_maxj          = std::max<long>(bond_maxj, state_j.get_largest_bond());
-                auto sziszj_ev     = tools::finite::ops::overlap<fp64>(state_i, state_j);
+                auto sziszj_ev     = tools::finite::ops::overlap<Cplx>(state_i, state_j);
                 lbit_corrmat(i, j) = sziszj_ev;
                 t_j.toc();
             }
         }
-        lbit_corrmat_vec.emplace_back(lbit_corrmat.real());
+        lbit_corrmat_vec.emplace_back(lbit_corrmat.real().cast<fp64>());
         std::tie(lbit_corrmat_avg, lbit_corrmat_typ, lbit_corrmat_err) = qm::lbit::get_lbit_correlation_statistics(lbit_corrmat_vec);
         tools::log->info("lbit_corrmat  caches {}  : \n{}\n", num_caches, linalg::tensor::to_string(lbit_corrmat.real(), 15));
         if(idx + 1 >= max_num_states) break;
@@ -1506,7 +1540,7 @@ std::vector<Eigen::Tensor<fp64, 2>> qm::lbit::get_lbit_correlation_matrices(cons
     auto lbit_supp_vec = std::vector<Eigen::Tensor<fp64, 2>>();
     for(size_t rep = 0; rep < reps; ++rep) {
         if(use_mpo) {
-            auto mpo_layers = std::vector<std::vector<Eigen::Tensor<cx64, 4>>>();
+            auto mpo_layers = std::vector<std::vector<Eigen::Tensor<Cplx, 4>>>();
             for(const auto &layer : uprop.ulayers) mpo_layers.emplace_back(get_unitary_mpo_layer(layer));
             lbit_supp_vec.emplace_back(get_lbit_correlation_matrix(mpo_layers));
             //            auto mpo_layer = merge_unitary_mpo_layers(mpo_layers);
@@ -1534,7 +1568,7 @@ std::vector<Eigen::Tensor<fp64, 2>> qm::lbit::get_lbit_correlation_matrices2(con
     auto lbit_supp_vec = std::vector<Eigen::Tensor<fp64, 2>>();
     for(size_t rep = 0; rep < reps; ++rep) {
         if(use_mpo) {
-            auto mpo_layers = std::vector<std::vector<Eigen::Tensor<cx64, 4>>>();
+            auto mpo_layers = std::vector<std::vector<Eigen::Tensor<Cplx, 4>>>();
             for(const auto &layer : uprop.ulayers) mpo_layers.emplace_back(get_unitary_mpo_layer(layer));
             lbit_supp_vec.emplace_back(get_lbit_correlation_matrix2(mpo_layers));
             //            auto mpo_layer = merge_unitary_mpo_layers(mpo_layers);
@@ -1686,9 +1720,7 @@ StateFinite<Scalar> qm::lbit::transform_to_real_basis(const StateFinite<Scalar> 
     if constexpr(settings::debug) {
         auto t_dbg = tid::tic_scope("debug");
         // Check normalization
-        constexpr auto eps                = std::numeric_limits<RealScalar<Scalar>>::epsilon();
-        const auto     slack              = static_cast<RealScalar<Scalar>>(settings::precision::max_norm_slack);
-        const auto     normErrorTolerance = eps * slack;
+        const auto normErrorTolerance = settings::numeric::norm_tolerance<RealScalar<Scalar>>();
         for(const auto &mps : state_lbit.mps_sites) mps->assert_normalized(normErrorTolerance);
         // Double-check the transform operation
         // Check that the transform backwards is equal to the original state
@@ -1697,12 +1729,12 @@ StateFinite<Scalar> qm::lbit::transform_to_real_basis(const StateFinite<Scalar> 
         auto overlap = tools::finite::ops::overlap<Scalar>(state_lbit, state_lbit_debug);
         tools::log->info("Debug overlap after unitary circuit: {:.16f}", overlap);
         if(svd_cfg.truncation_limit.has_value())
-            if(std::abs(overlap - 1.0) > 10 * svd_cfg.truncation_limit.value())
+            if(std::abs(overlap - Real{1}) > 10 * svd_cfg.truncation_limit.value())
                 throw except::runtime_error("State overlap after transform back from real is not 1: Got {:.16f}", overlap);
     }
     return state_real;
 }
-template StateFinite<cx64> qm::lbit::transform_to_real_basis(const StateFinite<cx64>                  &state_lbit,
+template StateFinite<Cplx> qm::lbit::transform_to_real_basis(const StateFinite<Cplx>                  &state_lbit,
                                                              const std::vector<std::vector<qm::Gate>> &unitary_gates_2site_layers, svd::config svd_cfg);
 
 template<typename Scalar, typename T>
@@ -1729,9 +1761,7 @@ StateFinite<Scalar> qm::lbit::transform_to_real_basis(const StateFinite<Scalar> 
     if constexpr(settings::debug) {
         auto t_dbg = tid::tic_scope("debug");
         // Check normalization
-        constexpr auto eps                = std::numeric_limits<RealScalar<Scalar>>::epsilon();
-        const auto     slack              = static_cast<RealScalar<Scalar>>(settings::precision::max_norm_slack);
-        const auto     normErrorTolerance = eps * slack;
+        const auto normErrorTolerance = settings::numeric::norm_tolerance<RealScalar<Scalar>>();
         for(const auto &mps : state_lbit.mps_sites) mps->assert_normalized(normErrorTolerance);
 
         // Double-check the transform operation
@@ -1748,14 +1778,14 @@ StateFinite<Scalar> qm::lbit::transform_to_real_basis(const StateFinite<Scalar> 
         auto overlap = tools::finite::ops::overlap<Scalar>(state_lbit, state_lbit_debug);
         tools::log->info("Debug overlap after unitary circuit: {:.16f}", overlap);
         if(svd_cfg.truncation_limit.has_value())
-            if(std::abs(overlap - 1.0) > 10 * svd_cfg.truncation_limit.value())
+            if(std::abs(overlap - Real{1}) > 10 * svd_cfg.truncation_limit.value())
                 throw except::runtime_error("State overlap after transform back from real is not 1: Got {:.16f}", overlap);
     }
     return state_real;
 }
-template StateFinite<cx64> qm::lbit::transform_to_real_basis(const StateFinite<cx64>                                &state_lbit,
-                                                             const std::vector<std::vector<Eigen::Tensor<cx64, 4>>> &unitary_gates_mpo_layers,
-                                                             const Eigen::Tensor<cx64, 1> &ledge, const Eigen::Tensor<cx64, 1> &redge, svd::config svd_cfg);
+template StateFinite<Cplx> qm::lbit::transform_to_real_basis(const StateFinite<Cplx>                                &state_lbit,
+                                                             const std::vector<std::vector<Eigen::Tensor<Cplx, 4>>> &unitary_gates_mpo_layers,
+                                                             const Eigen::Tensor<Cplx, 1> &ledge, const Eigen::Tensor<Cplx, 1> &redge, svd::config svd_cfg);
 
 template<typename Scalar>
 StateFinite<Scalar> qm::lbit::transform_to_lbit_basis(const StateFinite<Scalar>                &state_real,
@@ -1775,9 +1805,7 @@ StateFinite<Scalar> qm::lbit::transform_to_lbit_basis(const StateFinite<Scalar> 
     if constexpr(settings::debug) {
         auto t_dbg = tid::tic_scope("debug");
         // Check normalization
-        constexpr auto eps                = std::numeric_limits<RealScalar<Scalar>>::epsilon();
-        const auto     slack              = static_cast<RealScalar<Scalar>>(settings::precision::max_norm_slack);
-        const auto     normErrorTolerance = eps * slack;
+        const auto normErrorTolerance = settings::numeric::norm_tolerance<RealScalar<Scalar>>();
         for(const auto &mps : state_lbit.mps_sites) mps->assert_normalized(normErrorTolerance);
 
         // Double-check that the transform operation backwards is equal to the original state
@@ -1786,12 +1814,12 @@ StateFinite<Scalar> qm::lbit::transform_to_lbit_basis(const StateFinite<Scalar> 
         auto overlap = tools::finite::ops::overlap<Scalar>(state_real, state_real_debug);
         tools::log->info("Debug overlap: {:.16f}", overlap);
         if(svd_cfg.truncation_limit.has_value())
-            if(std::abs(overlap - 1.0) > 10 * svd_cfg.truncation_limit.value())
+            if(std::abs(overlap - Real{1}) > 10 * svd_cfg.truncation_limit.value())
                 throw except::runtime_error("State overlap after transform back from lbit is not 1: Got {:.16f}", overlap);
     }
     return state_lbit;
 }
-template StateFinite<cx64> qm::lbit::transform_to_lbit_basis(const StateFinite<cx64>                  &state_real,
+template StateFinite<Cplx> qm::lbit::transform_to_lbit_basis(const StateFinite<Cplx>                  &state_real,
                                                              const std::vector<std::vector<qm::Gate>> &unitary_gates_2site_layers, svd::config svd_cfg);
 
 template<typename Scalar, typename T>
@@ -1818,9 +1846,7 @@ StateFinite<Scalar> qm::lbit::transform_to_lbit_basis(const StateFinite<Scalar> 
     if constexpr(settings::debug) {
         auto t_dbg = tid::tic_scope("debug");
         // Check normalization
-        constexpr auto eps                = std::numeric_limits<RealScalar<Scalar>>::epsilon();
-        const auto     slack              = static_cast<RealScalar<Scalar>>(settings::precision::max_norm_slack);
-        const auto     normErrorTolerance = eps * slack;
+        const auto normErrorTolerance = settings::numeric::norm_tolerance<RealScalar<Scalar>>();
         for(const auto &mps : state_lbit.mps_sites) mps->assert_normalized(normErrorTolerance);
 
         // Double-check the that transform operation backwards is equal to the original state
@@ -1833,11 +1859,11 @@ StateFinite<Scalar> qm::lbit::transform_to_lbit_basis(const StateFinite<Scalar> 
         auto overlap = tools::finite::ops::overlap<Scalar>(state_real, state_real_debug);
         tools::log->info("Debug overlap: {:.16f}", overlap);
         if(svd_cfg.truncation_limit.has_value())
-            if(std::abs(overlap - 1.0) > 10 * svd_cfg.truncation_limit.value())
+            if(std::abs(overlap - Real{1}) > 10 * svd_cfg.truncation_limit.value())
                 throw except::runtime_error("State overlap after transform back from lbit is not 1: Got {:.16f}", overlap);
     }
     return state_lbit;
 }
-template StateFinite<cx64> qm::lbit::transform_to_lbit_basis(const StateFinite<cx64>                                &state_real,
-                                                             const std::vector<std::vector<Eigen::Tensor<cx64, 4>>> &unitary_gates_mpo_layers,
-                                                             const Eigen::Tensor<cx64, 1> &ledge, const Eigen::Tensor<cx64, 1> &redge, svd::config svd_cfg);
+template StateFinite<Cplx> qm::lbit::transform_to_lbit_basis(const StateFinite<Cplx>                                &state_real,
+                                                             const std::vector<std::vector<Eigen::Tensor<Cplx, 4>>> &unitary_gates_mpo_layers,
+                                                             const Eigen::Tensor<Cplx, 1> &ledge, const Eigen::Tensor<Cplx, 1> &redge, svd::config svd_cfg);

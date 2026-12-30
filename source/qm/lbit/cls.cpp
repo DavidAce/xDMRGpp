@@ -18,32 +18,32 @@
 #include <unordered_set>
 #include <vector>
 
-Eigen::Tensor<cx64, 1> qm::lbit::get_lbit_2point_correlator5(const std::vector<std::vector<Eigen::Tensor<cx64, 4>>> &mpo_layers, const Eigen::Matrix2cd &szi,
+Eigen::Tensor<Cplx, 1> qm::lbit::get_lbit_2point_correlator5(const std::vector<std::vector<Eigen::Tensor<Cplx, 4>>> &mpo_layers, const Eigen::Matrix2cd &szi,
                                                              size_t pos_szi, const Eigen::Matrix2cd &szj) {
     if(mpo_layers.empty()) throw except::logic_error("mpo layers is empty");
     for(const auto &mpo_layer : mpo_layers) {
         if(mpo_layer.empty()) throw except::logic_error("mpo layer is empty");
         if(mpo_layer.size() != mpo_layers.front().size()) throw except::logic_error("mpo layer size mismatch");
     }
-    auto mpo_layer_md = std::vector<Eigen::Tensor<cx64, 4>>(); // The growing center layer of the mpo mpo^adj contraction
+    auto mpo_layer_md = std::vector<Eigen::Tensor<Cplx, 4>>(); // The growing center layer of the mpo mpo^adj contraction
 
-    auto opi = tenx::TensorCast(szi);
-    auto opj = tenx::TensorCast(szj);
+    auto opi = tenx::TensorCast(szi.cast<Cplx>());
+    auto opj = tenx::TensorCast(szj.cast<Cplx>());
 
     for(const auto &[idx_layer, mpo_layer] : iter::enumerate(mpo_layers)) {
         auto mpo_layer_up = mpo_layer;
         auto mpo_layer_dn = mpo_layer;
         // Contract the Pauli operators to get the sandwhich szj mpo[n] ... mpo[0] szi mpo[0]^adj ... mpo[n]^adj, where the indices in [] are the layers
-        if(idx_layer == 0) { mpo_layer_up[pos_szi] = Eigen::Tensor<cx64, 4>(mpo_layer_up[pos_szi].contract(opi, tenx::idx({3}, {0}))); }
+        if(idx_layer == 0) { mpo_layer_up[pos_szi] = Eigen::Tensor<Cplx, 4>(mpo_layer_up[pos_szi].contract(opi, tenx::idx({3}, {0}))); }
         mpo_layer_md = merge_unitary_mpo_layers(mpo_layer_dn, mpo_layer_md, mpo_layer_up);
     }
 
     // Initialize results to one
-    auto one = Eigen::Tensor<cx64, 2>(1, 1);
+    auto one = Eigen::Tensor<Cplx, 2>(1, 1);
     one.setConstant(1.0);
-    auto           results = std::vector<Eigen::Tensor<cx64, 2>>(mpo_layer_md.size(), one);
-    auto           temp4   = Eigen::Tensor<cx64, 4>();
-    auto           temp2   = Eigen::Tensor<cx64, 2>();
+    auto           results = std::vector<Eigen::Tensor<Cplx, 2>>(mpo_layer_md.size(), one);
+    auto           temp4   = Eigen::Tensor<Cplx, 4>();
+    auto           temp2   = Eigen::Tensor<Cplx, 2>();
     constexpr auto trc2    = std::array<long, 2>{2, 3};
     constexpr auto idx1    = tenx::idx({1}, {0});
     auto          &threads = tenx::threads::get();
@@ -61,7 +61,7 @@ Eigen::Tensor<cx64, 1> qm::lbit::get_lbit_2point_correlator5(const std::vector<s
         for(size_t pos_szj = 0; pos_szj < mpo_layer_md.size(); ++pos_szj) {
             auto mpo_id = mpo_layer_md[pos_szj];
             auto mpo_op = pos_szj == pos_res
-                              ? Eigen::Tensor<cx64, 4>(mpo_layer_md[pos_szj].contract(opj, tenx::idx({2}, {1})).shuffle(std::array<long, 4>{0, 1, 3, 2}))
+                              ? Eigen::Tensor<Cplx, 4>(mpo_layer_md[pos_szj].contract(opj, tenx::idx({2}, {1})).shuffle(std::array<long, 4>{0, 1, 3, 2}))
                               : mpo_id;
             temp4.resize(result.dimension(0), mpo_op.dimension(1), mpo_op.dimension(2), mpo_op.dimension(3));
             temp4.device(*threads->dev) = result.contract(mpo_op, idx1);
@@ -71,14 +71,14 @@ Eigen::Tensor<cx64, 1> qm::lbit::get_lbit_2point_correlator5(const std::vector<s
     }
 
     // Collect the results into a 1d tensor
-    auto corrvec = Eigen::Tensor<cx64, 1>(safe_cast<long>(results.size()));
+    auto corrvec = Eigen::Tensor<Cplx, 1>(safe_cast<long>(results.size()));
     for(const auto &[pos_res, result] : iter::enumerate(results)) {
         if(result.size() != 1) { throw except::logic_error("result should be a 1x1 matrix"); }
         corrvec(static_cast<long>(pos_res)) = result.coeff(0);
     }
     return corrvec;
 }
-Eigen::Tensor<cx64, 1> qm::lbit::get_lbit_2point_correlator6(const std::vector<std::vector<Eigen::Tensor<cx64, 4>>> &mpo_layers, const Eigen::Matrix2cd &szi,
+Eigen::Tensor<Cplx, 1> qm::lbit::get_lbit_2point_correlator6(const std::vector<std::vector<Eigen::Tensor<Cplx, 4>>> &mpo_layers, const Eigen::Matrix2cd &szi,
                                                              size_t pos_szi, const Eigen::Matrix2cd &szj) {
     // This function is the same as get_lbit_2point_correlator5, except we calculate <tau_i tau_j> instead of <tau_i sigma_j> (for each choice of j)
     if(mpo_layers.empty()) throw except::logic_error("mpo layers is empty");
@@ -86,16 +86,16 @@ Eigen::Tensor<cx64, 1> qm::lbit::get_lbit_2point_correlator6(const std::vector<s
         if(mpo_layer.empty()) throw except::logic_error("mpo layer is empty");
         if(mpo_layer.size() != mpo_layers.front().size()) throw except::logic_error("mpo layer size mismatch");
     }
-    auto mpo_layer_md = std::vector<Eigen::Tensor<cx64, 4>>(); // The growing center layer of the mpo mpo^adj contraction
+    auto mpo_layer_md = std::vector<Eigen::Tensor<Cplx, 4>>(); // The growing center layer of the mpo mpo^adj contraction
 
-    auto opi = tenx::TensorCast(szi);
-    auto opj = tenx::TensorCast(szj);
+    auto opi = tenx::TensorCast(szi.cast<Cplx>());
+    auto opj = tenx::TensorCast(szj.cast<Cplx>());
     // Initialize results to one
-    auto one = Eigen::Tensor<cx64, 2>(1, 1);
+    auto one = Eigen::Tensor<Cplx, 2>(1, 1);
     one.setConstant(1.0);
-    auto           results = std::vector<Eigen::Tensor<cx64, 2>>(mpo_layers.front().size(), one);
-    auto           temp4   = Eigen::Tensor<cx64, 4>();
-    auto           temp2   = Eigen::Tensor<cx64, 2>();
+    auto           results = std::vector<Eigen::Tensor<Cplx, 2>>(mpo_layers.front().size(), one);
+    auto           temp4   = Eigen::Tensor<Cplx, 4>();
+    auto           temp2   = Eigen::Tensor<Cplx, 2>();
     constexpr auto trc2    = std::array<long, 2>{2, 3};
     constexpr auto idx1    = tenx::idx({1}, {0});
     auto          &threads = tenx::threads::get();
@@ -108,8 +108,8 @@ Eigen::Tensor<cx64, 1> qm::lbit::get_lbit_2point_correlator6(const std::vector<s
             auto mpo_layer_dn = mpo_layer;
             // Contract the Pauli operators to get the sandwhich szj mpo[n] ... mpo[0] szi mpo[0]^adj ... mpo[n]^adj, where the indices in [] are the layers
             if(idx_layer == 0) {
-                mpo_layer_up[pos_szi] = Eigen::Tensor<cx64, 4>(mpo_layer_up[pos_szi].contract(opi, tenx::idx({3}, {0})));
-                mpo_layer_up[pos_szj] = Eigen::Tensor<cx64, 4>(mpo_layer_up[pos_szj].contract(opj, tenx::idx({3}, {0})));
+                mpo_layer_up[pos_szi] = Eigen::Tensor<Cplx, 4>(mpo_layer_up[pos_szi].contract(opi, tenx::idx({3}, {0})));
+                mpo_layer_up[pos_szj] = Eigen::Tensor<Cplx, 4>(mpo_layer_up[pos_szj].contract(opj, tenx::idx({3}, {0})));
             }
             mpo_layer_md = merge_unitary_mpo_layers(mpo_layer_dn, mpo_layer_md, mpo_layer_up);
         }
@@ -126,7 +126,7 @@ Eigen::Tensor<cx64, 1> qm::lbit::get_lbit_2point_correlator6(const std::vector<s
     }
 
     // Collect the results into a 1d tensor
-    auto corrvec = Eigen::Tensor<cx64, 1>(safe_cast<long>(results.size()));
+    auto corrvec = Eigen::Tensor<Cplx, 1>(safe_cast<long>(results.size()));
     for(const auto &[pos_res, result] : iter::enumerate(results)) {
         if(result.size() != 1) { throw except::logic_error("result should be a 1x1 matrix"); }
         corrvec(static_cast<long>(pos_res)) = result.coeff(0);

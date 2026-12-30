@@ -1,5 +1,6 @@
 #include "qm/gate.h"
 #include "config/enums/GateOp.h"
+#include "config/settings.h"
 #include "debug/exceptions.h"
 #include "debug/info.h"
 #include "general/iter.h"
@@ -20,14 +21,6 @@
 namespace settings {
     inline constexpr bool debug_gates   = false;
     inline constexpr bool verbose_gates = false;
-}
-
-namespace {
-    Eigen::Tensor<cx64, 2> to_cx64(const Eigen::Tensor<cx128, 2> &op) {
-        return op.unaryExpr([](auto z) { return cx64(static_cast<fp64>(z.real()), static_cast<fp64>(z.imag())); });
-    }
-
-    cx128 to_cx128(cx64 z) { return cx128(static_cast<fp128>(z.real()), static_cast<fp128>(z.imag())); }
 }
 
 template<typename T>
@@ -120,10 +113,10 @@ void erase(std::vector<T1> &vec, T2 val) {
     }
 }
 
-Eigen::Tensor<cx64, 2> contract_a(const Eigen::Tensor<cx64, 2> &m, const Eigen::Tensor<cx64, 2> &ud, const std::array<long, 4> &shp_mid4,
+Eigen::Tensor<Cplx, 2> contract_a(const Eigen::Tensor<Cplx, 2> &m, const Eigen::Tensor<Cplx, 2> &ud, const std::array<long, 4> &shp_mid4,
                                   const std::array<long, 4> &shp_udn4, const std::array<long, 6> &shf6, const tenx::idxlistpair<1> &idx1,
                                   const tenx::idxlistpair<2> &idx2, const std::array<long, 2> &dim2) {
-    Eigen::Tensor<cx64, 2> res(dim2);
+    Eigen::Tensor<Cplx, 2> res(dim2);
     auto                  &threads = tenx::threads::get();
     std::array<long, 6>    dim_t1{};
     {
@@ -133,16 +126,16 @@ Eigen::Tensor<cx64, 2> contract_a(const Eigen::Tensor<cx64, 2> &m, const Eigen::
         for(size_t i = 0; i < shp_mid4.size(); ++i)
             if(i != static_cast<size_t>(idx1[0].second)) dim_t1[pos++] = shp_mid4[i];
     }
-    Eigen::Tensor<cx64, 6> t1(dim_t1);
+    Eigen::Tensor<Cplx, 6> t1(dim_t1);
     t1.device(*threads->dev) = ud.shuffle(tenx::array2{1, 0}).conjugate().reshape(shp_udn4).contract(m.reshape(shp_mid4), idx1);
     res.device(*threads->dev) = t1.contract(ud.reshape(shp_udn4), idx2).shuffle(shf6).reshape(dim2);
     return res;
 }
 
-Eigen::Tensor<cx64, 2> contract_b(const Eigen::Tensor<cx64, 2> &m, const Eigen::Tensor<cx64, 2> &ud, const std::array<long, 2> &shp_udn2,
+Eigen::Tensor<Cplx, 2> contract_b(const Eigen::Tensor<Cplx, 2> &m, const Eigen::Tensor<Cplx, 2> &ud, const std::array<long, 2> &shp_udn2,
                                   const std::array<long, 4> &shp_udn4, const tenx::idxlistpair<1> &idx1, const tenx::idxlistpair<2> &idx2) {
     auto                  &threads = tenx::threads::get();
-    Eigen::Tensor<cx64, 2> res(shp_udn2);
+    Eigen::Tensor<Cplx, 2> res(shp_udn2);
     auto                    dim_m = std::array<long, 2>{m.dimension(0), m.dimension(1)};
     std::array<long, 4>     dim_t1{};
     {
@@ -152,17 +145,17 @@ Eigen::Tensor<cx64, 2> contract_b(const Eigen::Tensor<cx64, 2> &m, const Eigen::
         for(size_t i = 0; i < dim_m.size(); ++i)
             if(i != static_cast<size_t>(idx1[0].second)) dim_t1[pos++] = dim_m[i];
     }
-    Eigen::Tensor<cx64, 4> t1(dim_t1);
+    Eigen::Tensor<Cplx, 4> t1(dim_t1);
     t1.device(*threads->dev) = ud.shuffle(tenx::array2{1, 0}).conjugate().reshape(shp_udn4).contract(m, idx1);
     res.device(*threads->dev) = t1.contract(ud.reshape(shp_udn4), idx2).reshape(shp_udn2);
     return res;
 }
 
-Eigen::Tensor<cx64, 2> contract_c(const Eigen::Tensor<cx64, 2> &m, const Eigen::Tensor<cx64, 2> &ud, const std::array<long, 6> &shp_mid6,
+Eigen::Tensor<Cplx, 2> contract_c(const Eigen::Tensor<Cplx, 2> &m, const Eigen::Tensor<Cplx, 2> &ud, const std::array<long, 6> &shp_mid6,
                                   const tenx::idxlistpair<1> &idx_dn, const tenx::idxlistpair<1> &idx_up, const std::array<long, 6> &shf6,
                                   const std::array<long, 2> &dim2) {
     auto                  &threads = tenx::threads::get();
-    Eigen::Tensor<cx64, 2> res(dim2);
+    Eigen::Tensor<Cplx, 2> res(dim2);
     auto                    dim_ud = std::array<long, 2>{ud.dimension(1), ud.dimension(0)};
     std::array<long, 6>     dim_t1{};
     {
@@ -172,17 +165,17 @@ Eigen::Tensor<cx64, 2> contract_c(const Eigen::Tensor<cx64, 2> &m, const Eigen::
         for(size_t i = 0; i < shp_mid6.size(); ++i)
             if(i != static_cast<size_t>(idx_dn[0].second)) dim_t1[pos++] = shp_mid6[i];
     }
-    Eigen::Tensor<cx64, 6> t1(dim_t1);
+    Eigen::Tensor<Cplx, 6> t1(dim_t1);
     t1.device(*threads->dev) = ud.shuffle(tenx::array2{1, 0}).conjugate().contract(m.reshape(shp_mid6), idx_dn);
     res.device(*threads->dev) = t1.contract(ud, idx_up).shuffle(shf6).reshape(dim2);
     return res;
 }
 
-Eigen::Tensor<cx64, 2> contract_d(const Eigen::Tensor<cx64, 2> &m, const Eigen::Tensor<cx64, 2> &ud, const std::array<long, 4> &shp_mid4,
+Eigen::Tensor<Cplx, 2> contract_d(const Eigen::Tensor<Cplx, 2> &m, const Eigen::Tensor<Cplx, 2> &ud, const std::array<long, 4> &shp_mid4,
                                   const tenx::idxlistpair<1> &idx_dn, const tenx::idxlistpair<1> &idx_up, const std::array<long, 4> &shf4,
                                   const std::array<long, 2> &dim2) {
     auto                  &threads = tenx::threads::get();
-    Eigen::Tensor<cx64, 2> res(dim2);
+    Eigen::Tensor<Cplx, 2> res(dim2);
     auto                    dim_ud = std::array<long, 2>{ud.dimension(1), ud.dimension(0)};
     std::array<long, 4>     dim_t1{};
     {
@@ -192,79 +185,46 @@ Eigen::Tensor<cx64, 2> contract_d(const Eigen::Tensor<cx64, 2> &m, const Eigen::
         for(size_t i = 0; i < shp_mid4.size(); ++i)
             if(i != static_cast<size_t>(idx_dn[0].second)) dim_t1[pos++] = shp_mid4[i];
     }
-    Eigen::Tensor<cx64, 4> t1(dim_t1);
+    Eigen::Tensor<Cplx, 4> t1(dim_t1);
     t1.device(*threads->dev) = ud.shuffle(tenx::array2{1, 0}).conjugate().contract(m.reshape(shp_mid4), idx_dn);
     res.device(*threads->dev) = t1.contract(ud, idx_up).shuffle(shf4).reshape(dim2);
     return res;
 }
 
-qm::Gate::Gate(const Eigen::Tensor<cx64, 2> &op_, std::vector<size_t> pos_, std::vector<long> dim_, cx64 alpha) : pos(std::move(pos_)), dim(std::move(dim_)) {
-    auto dim_prod = std::accumulate(std::begin(dim), std::end(dim), 1, std::multiplies<>());
-    if(dim_prod != op_.dimension(0) or dim_prod != op_.dimension(1))
-        throw except::logic_error("dim {} not compatible with matrix dimensions {} x {}", dim, op_.dimension(0), op_.dimension(1));
+void qm::Gate::check_dimensions(long rows, long cols) const {
+    const auto size = std::accumulate(dim.begin(), dim.end(), 1L, std::multiplies<>());
+    if(size != rows || size != cols)
+        throw except::logic_error("dim {} not compatible with matrix dimensions {} x {}", dim, rows, cols);
     if(pos.size() != dim.size()) throw except::logic_error("pos.size() {} != dim.size() {}", pos, dim);
-    op = exp_internal(op_, alpha);
 }
 
-qm::Gate::Gate(const Eigen::Tensor<cx64, 2> &op_, std::vector<size_t> pos_, std::vector<long> dim_, cx128 alpha) : pos(std::move(pos_)), dim(std::move(dim_)) {
-    auto dim_prod = std::accumulate(std::begin(dim), std::end(dim), 1, std::multiplies<>());
-    if(dim_prod != op_.dimension(0) or dim_prod != op_.dimension(1))
-        throw except::logic_error("dim {} not compatible with matrix dimensions {} x {}", dim, op_.dimension(0), op_.dimension(1));
-    if(pos.size() != dim.size()) throw except::logic_error("pos.size() {} != dim.size() {}", pos, dim);
-    op_t = exp_internal(tenx::asScalarType<cx128>(op_), alpha);
-    op   = to_cx64(op_t);
+bool qm::Gate::isUnitary() const {
+    return isUnitary(settings::numeric::gate_tolerance<Real>() * static_cast<Real>(op.dimension(0)));
 }
 
-qm::Gate::Gate(const Eigen::Tensor<cx128, 2> &op_, std::vector<size_t> pos_, std::vector<long> dim_, cx64 alpha) : pos(std::move(pos_)), dim(std::move(dim_)) {
-    auto dim_prod = std::accumulate(std::begin(dim), std::end(dim), 1, std::multiplies<>());
-    if(dim_prod != op_.dimension(0) or dim_prod != op_.dimension(1))
-        throw except::logic_error("dim {} not compatible with matrix dimensions {} x {}", dim, op_.dimension(0), op_.dimension(1));
-    if(pos.size() != dim.size()) throw except::logic_error("pos.size() {} != dim.size() {}", pos, dim);
-    op_t = exp_internal(op_, to_cx128(alpha));
-    op   = to_cx64(op_t);
+bool qm::Gate::isUnitary(Real tolerance) const {
+    return tenx::MatrixMap(op).isUnitary(tolerance);
 }
 
-qm::Gate::Gate(const Eigen::Tensor<cx128, 2> &op_, std::vector<size_t> pos_, std::vector<long> dim_, cx128 alpha) : pos(std::move(pos_)), dim(std::move(dim_)) {
-    auto dim_prod = std::accumulate(std::begin(dim), std::end(dim), 1, std::multiplies<>());
-    if(dim_prod != op_.dimension(0) or dim_prod != op_.dimension(1))
-        throw except::logic_error("dim {} not compatible with matrix dimensions {} x {}", dim, op_.dimension(0), op_.dimension(1));
-    if(pos.size() != dim.size()) throw except::logic_error("pos.size() {} != dim.size() {}", pos, dim);
-    op_t = exp_internal(op_, alpha);
-    op   = to_cx64(op_t);
-}
-
-qm::Gate qm::Gate::exp(cx64 alpha) const {
-    if(op_t.size() != 0)
-        return Gate(op_t, pos, dim, alpha);
-    else
-        return Gate(op, pos, dim, alpha);
-}
-qm::Gate qm::Gate::exp(cx128 alpha) const {
-    if(op_t.size() != 0)
-        return Gate(op_t, pos, dim, alpha);
-    else
-        return Gate(op, pos, dim, alpha);
-}
-bool                   qm::Gate::isUnitary(double prec) const { return tenx::MatrixMap(op).isUnitary(prec); }
-Eigen::Tensor<cx64, 2> qm::Gate::adjoint() const {
+Eigen::Tensor<Cplx, 2> qm::Gate::adjoint() const {
     return op.conjugate().shuffle(tenx::array2{1, 0});
     //    if(adj) return adj.value();
     //    adj = op.conjugate().shuffle(tenx::array2{1, 0});
     //    return adj.value();
 }
-Eigen::Tensor<cx64, 2> qm::Gate::conjugate() const {
+Eigen::Tensor<Cplx, 2> qm::Gate::conjugate() const {
     return op.conjugate();
     //    if(cnj) return cnj.value();
     //    cnj = op.conjugate();
     //    return cnj.value();
 }
-Eigen::Tensor<cx64, 2> qm::Gate::transpose() const {
+Eigen::Tensor<Cplx, 2> qm::Gate::transpose() const {
     return op.shuffle(tenx::array2{1, 0});
     //    if(trn) return trn.value();
     //    trn = op.shuffle(tenx::array2{1, 0});
     //    return trn.value();
 }
-Eigen::Tensor<cx64, 2> qm::Gate::unaryOp(GateOp unop) const {
+Eigen::Tensor<Cplx, 2> qm::Gate::unaryOp(GateOp unop) const {
     switch(unop) {
         case GateOp::NONE: return op;
         case GateOp::CNJ: return conjugate();
@@ -469,7 +429,7 @@ template qm::Gate qm::Gate::trace(const std::array<Eigen::IndexPair<Eigen::Index
 qm::Gate qm::Gate::trace_idx(const std::vector<long> &idx_) const { return qm::trace_idx(*this, idx_); }
 qm::Gate qm::Gate::trace_pos(const std::vector<size_t> &pos_) const { return qm::trace_pos(*this, pos_); }
 qm::Gate qm::Gate::trace_pos(size_t pos_) const { return qm::trace_pos(*this, pos_); }
-cx64     qm::Gate::trace() const { return qm::trace(*this); }
+Cplx     qm::Gate::trace() const { return qm::trace(*this); }
 
 template<typename L>
 std::vector<std::vector<size_t>> qm::get_gate_sequence(const L &layer, bool reverse_odd) {
@@ -621,9 +581,9 @@ qm::Gate qm::insert(const qm::Gate &middle_gate, const qm::Gate &updown_gate) {
         if constexpr(settings::verbose_gates)
             tools::log->trace("Inserting gate pos {} between gates pos {} | pos_isect {} | pos_nsect {} | inc {}", middle_gate.pos, updown_gate.pos, pos_isect,
                               pos_nsect, inc);
-        Eigen::Tensor<cx64, 2> t1(tenx::array2{updown_gate.op.dimension(0), middle_gate.op.dimension(1)});
+        Eigen::Tensor<Cplx, 2> t1(tenx::array2{updown_gate.op.dimension(0), middle_gate.op.dimension(1)});
         t1.device(*tenx::threads::get()->dev) = updown_gate.op.conjugate().contract(middle_gate.op, tenx::idx({1}, {0}));
-        Eigen::Tensor<cx64, 2> op = t1.contract(updown_gate.op, tenx::idx({1}, {0}));
+        Eigen::Tensor<Cplx, 2> op = t1.contract(updown_gate.op, tenx::idx({1}, {0}));
         return qm::Gate{op, middle_gate.pos, middle_gate.dim};
     }
     if(pos_isect.size() == 1 and pos_nsect.size() == 1 and middle_gate.pos.size() == 1 and updown_gate.pos.size() == 2) {
@@ -763,7 +723,7 @@ qm::Gate qm::insert(const qm::Gate &middle_gate, const qm::Gate &updown_gate) {
         std::array<Eigen::Index, 6> shf6{};
         std::array<Eigen::Index, 4> shf4{};
         tenx::idxlistpair<1>        idx_up, idx_dn;
-        Eigen::Tensor<cx64, 2>      op;
+        Eigen::Tensor<Cplx, 2>      op;
         auto                        offset =
             static_cast<size_t>(std::distance(middle_gate.pos.begin(), find(middle_gate.pos.begin(), middle_gate.pos.end(), updown_gate.pos.front())));
         size_t offmin = 0;
@@ -1015,11 +975,11 @@ qm::Gate qm::trace_pos(const qm::Gate &gate, size_t pos) {
     return qm::trace_pos(gate, std::vector<size_t>{pos});
 }
 
-cx64 qm::trace(const qm::Gate &gate) {
+Cplx qm::trace(const qm::Gate &gate) {
     qm::Gate t = qm::trace_pos(gate, gate.pos);
     if(not t.pos.empty()) throw except::logic_error("Gate should be empty after tracing all positions. Got pos: {}", t.pos);
     if(t.op.dimension(0) * t.op.dimension(1) != 1)
-        throw except::logic_error("Gate should have cx64 op after tracing all positions. Got dims: {}", t.op.dimensions());
+        throw except::logic_error("Gate should have Cplx op after tracing all positions. Got dims: {}", t.op.dimensions());
     return t.op(0);
 }
 
@@ -1068,7 +1028,7 @@ qm::Gate qm::trace(const qm::Gate &gate, const std::array<Eigen::IndexPair<Eigen
     }
 
     // Trace
-    Eigen::Tensor<cx64, 2> op_traced;
+    Eigen::Tensor<Cplx, 2> op_traced;
     if(gate.dim.size() == 1) {
         if constexpr(N == 1) { // dim size 1 is special! It can't take 2 index pairs
             op_traced = gate.op.reshape(gate.shape<2>()).trace(idx_list).reshape(dim2);

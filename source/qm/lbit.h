@@ -137,51 +137,39 @@ namespace qm::lbit {
     };
 
     /* clang-format off */
-    extern Eigen::Tensor<cx64, 2>               get_unitary_layer_as_tensor(const std::vector<qm::Gate> &unitary_layer);
-    extern Eigen::Tensor<cx64, 2>               get_unitary_circuit_as_tensor(const std::vector<std::vector<qm::Gate>> &unitary_circuit);
-    extern Eigen::Tensor<cx64, 2>               get_time_evolution_operator(cx128 delta_t, const Eigen::Tensor<cx64, 2> &hamiltonian);
-    extern std::vector<qm::Gate>                get_time_evolution_gates(cx128 delta_t, const std::vector<qm::Gate> &hams_nsite);
-    extern std::vector<qm::SwapGate>            get_time_evolution_swap_gates(cx128 delta_t, const std::vector<qm::SwapGate> &hams_nsite);
+    extern Eigen::Tensor<Cplx, 2>               get_unitary_layer_as_tensor(const std::vector<qm::Gate> &unitary_layer);
+    extern Eigen::Tensor<Cplx, 2>               get_unitary_circuit_as_tensor(const std::vector<std::vector<qm::Gate>> &unitary_circuit);
+    // Tensor operators take the coefficient alpha in exp(alpha * H). For time evolution, alpha = -i * delta_t.
+    extern Eigen::Tensor<Cplx, 2>               get_time_evolution_operator(CplxHi alpha, const Eigen::Tensor<Cplx, 2> &hamiltonian);
+    // Evolution of a normalized state is invariant under a common rescaling of the diagonal factors.
+    extern Eigen::VectorX<CplxHi>               get_time_evolution_diagonal(CplxHi delta_t, Eigen::VectorX<CplxHi> energies);
+    extern std::vector<qm::Gate>                get_time_evolution_gates(CplxHi delta_t, const std::vector<qm::Gate> &hams_nsite);
+    extern std::vector<qm::SwapGate>            get_time_evolution_swap_gates(CplxHi delta_t, const std::vector<qm::SwapGate> &hams_nsite);
 //    extern std::vector<qm::Gate>                get_unitary_2gate_layer(size_t sites, double fmix);
     extern qm::Gate                             get_unitary_2site_gate(const UnitaryGateParameters &u);
     extern std::vector<qm::Gate>                create_unitary_2site_gate_layer(const qm::lbit::UnitaryGateProperties &u);
-    extern std::vector<Eigen::Tensor<cx64, 4>>  get_unitary_mpo_layer(const std::vector<qm::Gate> & ulayer, std::optional<svd::config> cfg = std::nullopt);
-    extern std::vector<Eigen::Tensor<cx64, 4>>  get_unitary_mpo_layer(const UnitaryGateProperties & u);
+    extern std::vector<Eigen::Tensor<Cplx, 4>>  get_unitary_mpo_layer(const std::vector<qm::Gate> & ulayer, std::optional<svd::config> cfg = std::nullopt);
+    extern std::vector<Eigen::Tensor<Cplx, 4>>  get_unitary_mpo_layer(const UnitaryGateProperties & u);
     template<typename Scalar>
     std::vector<Eigen::Tensor<Scalar, 4>>  merge_unitary_mpo_layers(const std::vector<Eigen::Tensor<Scalar, 4>> & mpos_dn, const std::vector<Eigen::Tensor<Scalar, 4>> & mpos_up, bool adj_dn = false);
     template<typename Scalar>
     std::vector<Eigen::Tensor<Scalar, 4>>  merge_unitary_mpo_layers(const std::vector<Eigen::Tensor<Scalar, 4>> & mpos_dn,
                                                                            const std::vector<Eigen::Tensor<Scalar, 4>> & mpos_md,
                                                                            const std::vector<Eigen::Tensor<Scalar, 4>> & mpos_up);
-    extern template std::vector<Eigen::Tensor<cx32, 4>>  merge_unitary_mpo_layers(const std::vector<Eigen::Tensor<cx32, 4>> &mpos_dn,
-                                                                                   const std::vector<Eigen::Tensor<cx32, 4>> &mpos_up, bool adj_dn);
-    extern template std::vector<Eigen::Tensor<cx64, 4>>  merge_unitary_mpo_layers(const std::vector<Eigen::Tensor<cx64, 4>> &mpos_dn,
-                                                                                   const std::vector<Eigen::Tensor<cx64, 4>> &mpos_up, bool adj_dn);
-    extern template std::vector<Eigen::Tensor<cx128, 4>> merge_unitary_mpo_layers(const std::vector<Eigen::Tensor<cx128, 4>> &mpos_dn,
-                                                                                   const std::vector<Eigen::Tensor<cx128, 4>> &mpos_up, bool adj_dn);
-    extern template std::vector<Eigen::Tensor<cx32, 4>>  merge_unitary_mpo_layers(const std::vector<Eigen::Tensor<cx32, 4>> &mpos_dn,
-                                                                                   const std::vector<Eigen::Tensor<cx32, 4>> &mpos_md,
-                                                                                   const std::vector<Eigen::Tensor<cx32, 4>> &mpos_up);
-    extern template std::vector<Eigen::Tensor<cx64, 4>>  merge_unitary_mpo_layers(const std::vector<Eigen::Tensor<cx64, 4>> &mpos_dn,
-                                                                                   const std::vector<Eigen::Tensor<cx64, 4>> &mpos_md,
-                                                                                   const std::vector<Eigen::Tensor<cx64, 4>> &mpos_up);
-    extern template std::vector<Eigen::Tensor<cx128, 4>> merge_unitary_mpo_layers(const std::vector<Eigen::Tensor<cx128, 4>> &mpos_dn,
-                                                                                   const std::vector<Eigen::Tensor<cx128, 4>> &mpos_md,
-                                                                                   const std::vector<Eigen::Tensor<cx128, 4>> &mpos_up);
     template<typename Scalar>
     std::vector<Eigen::Tensor<Scalar, 4>>  merge_unitary_mpo_layers(const std::vector<std::vector<Eigen::Tensor<Scalar, 4>>> & mpos);
-    extern std::vector<Eigen::Tensor<cx64, 2>>  get_time_evolution_operators_2site(size_t sites, cx128 delta_t, const std::vector<Eigen::Tensor<cx64, 2>> &twosite_hams);
-    extern std::vector<Eigen::Tensor<cx64, 2>>  get_time_evolution_operators_3site(size_t sites, cx128 delta_t, const std::vector<Eigen::Tensor<cx64, 2>> &hams_3site);
-    extern std::vector<Eigen::Tensor<cx64, 4>>  get_time_evolution_mpos(cx128 delta_t, const std::vector<Eigen::Tensor<cx64, 4>> &mpos);
-    extern cx64                                 get_lbit_2point_correlator1(const std::vector<std::vector<qm::Gate>> &unitary_circuit, const Eigen::Matrix2cd &rho, size_t pos_rho, const Eigen::Matrix2cd &sig, size_t pos_sig);
-    extern cx64                                 get_lbit_2point_correlator2(const std::vector<std::vector<qm::Gate>> &unitary_circuit, const Eigen::Matrix2cd &szi, size_t pos_szi, const Eigen::Matrix2cd &szj, size_t pos_szj, long len);
-    extern cx64                                 get_lbit_2point_correlator3(const std::vector<std::vector<qm::Gate>> &unitary_circuit, const Eigen::Matrix2cd &szi, size_t pos_szi, const Eigen::Matrix2cd &szj, size_t pos_szj, long len);
-    extern cx64                                 get_lbit_2point_correlator4(const std::vector<Eigen::Tensor<cx64, 4>> &mpo_layer, const Eigen::Matrix2cd &szi, size_t pos_szi, const Eigen::Matrix2cd &szj, size_t pos_szj);
-    extern Eigen::Tensor<cx64, 1>               get_lbit_2point_correlator5(const std::vector<std::vector<Eigen::Tensor<cx64, 4>>> &mpo_layers, const Eigen::Matrix2cd &szi, size_t pos_szi, const Eigen::Matrix2cd &szj);
-    extern Eigen::Tensor<cx64, 1>               get_lbit_2point_correlator6(const std::vector<std::vector<Eigen::Tensor<cx64, 4>>> &mpo_layers, const Eigen::Matrix2cd &szi, size_t pos_szi, const Eigen::Matrix2cd &szj);
-    extern Eigen::Tensor<fp64, 2>               get_lbit_correlation_matrix(const std::vector<Eigen::Tensor<cx64, 4>> &mpo_layer);
-    extern Eigen::Tensor<fp64, 2>               get_lbit_correlation_matrix(const std::vector<std::vector<Eigen::Tensor<cx64, 4>>> &mpo_layers);
-    extern Eigen::Tensor<fp64, 2>               get_lbit_correlation_matrix2(const std::vector<std::vector<Eigen::Tensor<cx64, 4>>> &mpo_layers);
+    extern std::vector<Eigen::Tensor<Cplx, 2>>  get_time_evolution_operators_2site(size_t sites, CplxHi alpha, const std::vector<Eigen::Tensor<Cplx, 2>> &twosite_hams);
+    extern std::vector<Eigen::Tensor<Cplx, 2>>  get_time_evolution_operators_3site(size_t sites, CplxHi alpha, const std::vector<Eigen::Tensor<Cplx, 2>> &hams_3site);
+    extern std::vector<Eigen::Tensor<Cplx, 4>>  get_time_evolution_mpos(CplxHi delta_t, const std::vector<Eigen::Tensor<Cplx, 4>> &mpos);
+    extern Cplx                                 get_lbit_2point_correlator1(const std::vector<std::vector<qm::Gate>> &unitary_circuit, const Eigen::Matrix2cd &rho, size_t pos_rho, const Eigen::Matrix2cd &sig, size_t pos_sig);
+    extern Cplx                                 get_lbit_2point_correlator2(const std::vector<std::vector<qm::Gate>> &unitary_circuit, const Eigen::Matrix2cd &szi, size_t pos_szi, const Eigen::Matrix2cd &szj, size_t pos_szj, long len);
+    extern Cplx                                 get_lbit_2point_correlator3(const std::vector<std::vector<qm::Gate>> &unitary_circuit, const Eigen::Matrix2cd &szi, size_t pos_szi, const Eigen::Matrix2cd &szj, size_t pos_szj, long len);
+    extern Cplx                                 get_lbit_2point_correlator4(const std::vector<Eigen::Tensor<Cplx, 4>> &mpo_layer, const Eigen::Matrix2cd &szi, size_t pos_szi, const Eigen::Matrix2cd &szj, size_t pos_szj);
+    extern Eigen::Tensor<Cplx, 1>               get_lbit_2point_correlator5(const std::vector<std::vector<Eigen::Tensor<Cplx, 4>>> &mpo_layers, const Eigen::Matrix2cd &szi, size_t pos_szi, const Eigen::Matrix2cd &szj);
+    extern Eigen::Tensor<Cplx, 1>               get_lbit_2point_correlator6(const std::vector<std::vector<Eigen::Tensor<Cplx, 4>>> &mpo_layers, const Eigen::Matrix2cd &szi, size_t pos_szi, const Eigen::Matrix2cd &szj);
+    extern Eigen::Tensor<fp64, 2>               get_lbit_correlation_matrix(const std::vector<Eigen::Tensor<Cplx, 4>> &mpo_layer);
+    extern Eigen::Tensor<fp64, 2>               get_lbit_correlation_matrix(const std::vector<std::vector<Eigen::Tensor<Cplx, 4>>> &mpo_layers);
+    extern Eigen::Tensor<fp64, 2>               get_lbit_correlation_matrix2(const std::vector<std::vector<Eigen::Tensor<Cplx, 4>>> &mpo_layers);
     extern Eigen::Tensor<fp64, 2>               get_lbit_correlation_matrix(const std::vector<std::vector<qm::Gate>> &unitary_circuit, size_t sites);
     extern Eigen::Tensor<fp64, 2>               get_lbit_correlation_matrix(const std::vector<std::vector<qm::Gate>> &unitary_circuit, size_t sites, size_t max_num_states, double tol);
     extern std::vector<Eigen::Tensor<fp64, 2>>  get_lbit_correlation_matrices(const UnitaryGateProperties &uprop, size_t reps, bool randomize_fields, bool use_mpo);
