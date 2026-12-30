@@ -70,12 +70,8 @@ void xdmrg<Scalar>::resume() {
     for(const auto &[state_prefix, algo_stop] : states_that_may_resume) {
         tools::log->info("Resuming [{}] | previous stop reason: {} | resume policy: {} ", state_prefix, enum2sv(algo_stop),
                          enum2sv(settings::storage::resume_policy));
-        try {
-            tools::finite::h5::load::simulation(*h5file, state_prefix, tensors, status, status.algo_type);
-        } catch(const except::load_error &le) {
-            tools::log->warn("Load error: {}", le.what());
-            // continue;
-        }
+        // A failed load can leave partially reconstructed tensors. Let the launcher enforce the resume policy.
+        tools::finite::h5::load::simulation(*h5file, state_prefix, tensors, status, status.algo_type);
 
         // Our first task is to decide on a state name for the newly loaded state
         // The simplest is to infer it from the state prefix itself
