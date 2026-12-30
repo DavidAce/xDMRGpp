@@ -53,7 +53,7 @@ Eigen::Tensor<Scalar, 1> tools::finite::mps::mps2tensor(const std::vector<std::u
     // Finally, we view a slice of known size 2^L
     statev    = statev.slice(off1, ext1);
     R norm    = tenx::norm(statev);
-    R normTol = std::numeric_limits<R>::epsilon() * settings::precision::max_norm_slack;
+    R normTol = settings::numeric::norm_tolerance<R>();
     R normErr = std::abs(norm - R{1});
     if(normErr > normTol) { tools::log->warn("mps2tensor [{}]: Norm far from unity: {:.5e}", name, normErr); }
     return tenx::asScalarType<Scalar>(statev);

@@ -3,15 +3,15 @@ add_source_target(xdmrg++-tensors-state-finite
         StateFinite/StateFinite.inst.cpp.in
         StateFinite/contract.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
 
         INST_PAIR_TEMPLATE_FILES
         StateFinite/StateFinite.pair.inst.cpp.in
         INST_PAIR_DIAGONAL
         INST_PAIR_OUTER_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         INST_PAIR_INNER_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
 
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
@@ -30,14 +30,13 @@ add_source_target(xdmrg++-tensors-state-infinite
         INST_TEMPLATE_FILES
         StateInfinite/StateInfinite.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
 
         INST_PAIR_TEMPLATE_FILES
         StateInfinite/StateInfinite.pair.inst.cpp.in
-        INST_PAIR_OUTER_SCALARS
-        ${DMRG_ENABLED_SCALARS}
-        INST_PAIR_INNER_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        INST_PAIRS
+        ${DMRG_NOMINAL_REAL}:${DMRG_NOMINAL_CPLX}
+        ${DMRG_NOMINAL_CPLX}:${DMRG_NOMINAL_REAL}
 
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags

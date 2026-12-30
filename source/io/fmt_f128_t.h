@@ -2,6 +2,7 @@
 #include "math/float.h"
 #include <fmt/core.h>
 
+#if defined(DMRG_HAS_FLOAT128)
 template<typename Char>
 struct fmt::formatter<f128_t, Char> : fmt::formatter<f128_t::format_type, Char> {
     protected:
@@ -19,7 +20,7 @@ struct fmt::formatter<f128_t, Char> : fmt::formatter<f128_t::format_type, Char> 
         return end;
     }
     auto format(f128_t num, format_context &ctx) const -> decltype(ctx.out()) {
-        // In quadmath, precision is the number of digits, and width is the total number of chars in the string.
+        // Precision is the number of digits, and width is the total number of chars in the string.
         // std::printf("format\n");
         char prsnt = 'g';
 
@@ -32,3 +33,13 @@ struct fmt::formatter<f128_t, Char> : fmt::formatter<f128_t::format_type, Char> 
             num.string(specs_.precision, width, prsnt, specs_.align() == fmt::align::left ? "<" : ">", specs_.sign() == fmt::sign::plus ? "+" : ""));
     }
 };
+
+#else
+template<typename Char>
+struct fmt::formatter<f128_t, Char> : fmt::formatter<long double, Char> {
+    template<typename FormatContext>
+    auto format(const f128_t &num, FormatContext &ctx) const {
+        return fmt::formatter<long double, Char>::format(num.value(), ctx);
+    }
+};
+#endif

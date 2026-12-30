@@ -60,7 +60,7 @@ add_source_target(xdmrg++-math-svd
         inst/svd_eigen.inst.cpp.in
         inst/svd_rsvd.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES

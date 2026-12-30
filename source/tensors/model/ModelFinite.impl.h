@@ -63,12 +63,7 @@ template<typename Scalar>
 ModelFinite<Scalar> &ModelFinite<Scalar>::operator=(ModelFinite &&other) = default; // default move assign
 
 template<typename Scalar> ModelFinite<Scalar>::ModelFinite(const ModelFinite &other)
-    : cache_fp32(other.cache_fp32),     //
-      cache_fp64(other.cache_fp64),     //
-      cache_fp128(other.cache_fp128),   //
-      cache_cx32(other.cache_cx32),     //
-      cache_cx64(other.cache_cx64),     //
-      cache_cx128(other.cache_cx128),   //
+    : caches(other.caches),
       active_sites(other.active_sites), //
       model_type(other.model_type) {
     MPO.clear();
@@ -83,12 +78,7 @@ template<typename Scalar>
 ModelFinite<Scalar> &ModelFinite<Scalar>::operator=(const ModelFinite &other) {
     // check for self-assignment
     if(this != &other) {
-        cache_fp32  = other.cache_fp32;
-        cache_fp64  = other.cache_fp64;
-        cache_cx32  = other.cache_cx32;
-        cache_cx64  = other.cache_cx64;
-        cache_fp128 = other.cache_fp128;
-        cache_cx128 = other.cache_cx128;
+        caches = other.caches;
         MPO.clear();
         MPO.reserve(other.MPO.size());
         for(const auto &other_mpo : other.MPO) MPO.emplace_back(other_mpo->clone());
@@ -207,7 +197,7 @@ void ModelFinite<Scalar>::build_mpo() {
     tools::log->debug("Building MPO");
     clear_cache();
     for(const auto &mpo : MPO) mpo->build_mpo();
-    for(const auto &mpo : MPO) mpo->build_mpo_q();
+    for(const auto &mpo : MPO) mpo->build_mpo_hi();
 }
 
 template<typename Scalar>
@@ -240,7 +230,7 @@ void ModelFinite<Scalar>::compress_mpo_squared() {
 
     auto set_mpo_squared = [&](const auto &mpos_compressed) {
         for(const auto &[pos, mpo] : iter::enumerate(MPO)) {
-            if constexpr(std::is_same_v<Scalar, QuadScalar>) {
+            if constexpr(std::is_same_v<Scalar, ScalarHi>) {
                 mpo->set_mpo_squared(mpos_compressed[pos]);
             } else {
                 mpo->set_mpo_squared(Eigen::Tensor<Scalar, 4>(mpos_compressed[pos].template cast<Scalar>()));
@@ -256,7 +246,7 @@ void ModelFinite<Scalar>::compress_mpo_squared() {
             set_mpo_squared(tools::finite::mpo::get_svdcompressed_mpos(mpo_squared_native));
             break;
         case MpoCompress::DPL:
-            set_mpo_squared(tools::finite::mpo::get_deparallelized_mpos(cast_mpo_tensors<QuadScalar>(mpo_squared_native)));
+            set_mpo_squared(tools::finite::mpo::get_deparallelized_mpos(cast_mpo_tensors<ScalarHi>(mpo_squared_native)));
             break;
         case MpoCompress::AUTO:
             throw except::logic_error("compress_mpo_squared: unexpected AUTO compression mode");
@@ -324,9 +314,9 @@ std::vector<Eigen::Tensor<Scalar, 4>> ModelFinite<Scalar>::get_mpo_tensors(Scala
 }
 
 template<typename Scalar>
-std::vector<Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 4>>
-    ModelFinite<Scalar>::get_mpo_tensors_q(Scalar energy_shift_per_site, MposWithEdges withEdges, MpoCompress compress) const {
-    tools::log->trace("Collecting all MPO_q: {} sites | with edges {}", MPO.size(), static_cast<std::underlying_type_t<MposWithEdges>>(withEdges));
+std::vector<Eigen::Tensor<typename ModelFinite<Scalar>::ScalarHi, 4>>
+    ModelFinite<Scalar>::get_mpo_tensors_hi(Scalar energy_shift_per_site, MposWithEdges withEdges, MpoCompress compress) const {
+    tools::log->trace("Collecting all MPO_hi: {} sites | with edges {}", MPO.size(), static_cast<std::underlying_type_t<MposWithEdges>>(withEdges));
     std::vector<Eigen::Tensor<Scalar, 4>> mpos;
     mpos.reserve(MPO.size());
     for(const auto &mpo : MPO) mpos.emplace_back(mpo->MPO_energy_shifted_view(energy_shift_per_site));
@@ -338,15 +328,15 @@ std::vector<Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 4>>
     if(compress == MpoCompress::AUTO) compress = settings::model::use_compressed_mpo;
     switch(compress) {
         case MpoCompress::NONE:
-            return cast_mpo_tensors<QuadScalar>(mpos);
+            return cast_mpo_tensors<ScalarHi>(mpos);
         case MpoCompress::SVD:
-            return cast_mpo_tensors<QuadScalar>(tools::finite::mpo::get_svdcompressed_mpos(mpos));
+            return cast_mpo_tensors<ScalarHi>(tools::finite::mpo::get_svdcompressed_mpos(mpos));
         case MpoCompress::DPL:
-            return tools::finite::mpo::get_deparallelized_mpos(cast_mpo_tensors<QuadScalar>(mpos));
+            return tools::finite::mpo::get_deparallelized_mpos(cast_mpo_tensors<ScalarHi>(mpos));
         case MpoCompress::AUTO:
-            throw except::logic_error("get_mpo_tensors_q: unexpected AUTO compression mode");
+            throw except::logic_error("get_mpo_tensors_hi: unexpected AUTO compression mode");
         default:
-            return cast_mpo_tensors<QuadScalar>(mpos);
+            return cast_mpo_tensors<ScalarHi>(mpos);
     }
 }
 
@@ -495,7 +485,7 @@ std::array<long, 4> ModelFinite<Scalar>::active_dimensions() const {
 }
 
 template<typename Scalar>
-Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 4> ModelFinite<Scalar>::get_multisite_mpo_t(const std::vector<size_t>         &sites,
+Eigen::Tensor<typename ModelFinite<Scalar>::ScalarHi, 4> ModelFinite<Scalar>::get_multisite_mpo_t(const std::vector<size_t>         &sites,
                                                                                                     std::optional<std::vector<size_t>> nbody, bool with_edgeL,
                                                                                                     bool with_edgeR) const {
     // Observe that nbody empty/nullopt have very different meanings
@@ -505,7 +495,7 @@ Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 4> ModelFinite<Scalar>::
     //      - if nbody has a 0 value in it, it means we want to make an attempt to account for double-counting in multisite mpos.
 
     if(sites.empty()) throw std::runtime_error("No active sites on which to build a multisite mpo tensor");
-    auto &cache = get_cache<QuadScalar>();
+    auto &cache = get_cache<ScalarHi>();
     if(sites == active_sites and cache.multisite_mpo and not nbody) return cache.multisite_mpo.value();
 
     auto           nbody_str    = fmt::format("{}", fmw::wrap(nbody.has_value() ? nbody.value() : std::vector<size_t>{}));
@@ -518,11 +508,11 @@ Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 4> ModelFinite<Scalar>::
     auto           skip_log     = std::vector<size_t>();
     bool           do_cache     = !with_edgeL and !with_edgeR and nbody.has_value() and nbody->back() > 1; // Caching doesn't make sense for nbody == 1
     auto          &threads      = tenx::threads::get();
-    Eigen::Tensor<QuadScalar, 4> multisite_mpo_t, mpoL, mpoR;
-    Eigen::Tensor<QuadScalar, 2> mpoR_traced;
+    Eigen::Tensor<ScalarHi, 4> multisite_mpo_t, mpoL, mpoR;
+    Eigen::Tensor<ScalarHi, 2> mpoR_traced;
     // The hamiltonian is the lower left corner of the full system mpo chain, which we can extract using edgeL and edgeR
-    Eigen::Tensor<QuadScalar, 1> edgeL = get_mpo(sites.front()).get_MPO_edge_left_q();
-    Eigen::Tensor<QuadScalar, 1> edgeR = get_mpo(sites.back()).get_MPO_edge_right_q();
+    Eigen::Tensor<ScalarHi, 1> edgeL = get_mpo(sites.front()).get_MPO_edge_left_hi();
+    Eigen::Tensor<ScalarHi, 1> edgeR = get_mpo(sites.back()).get_MPO_edge_right_hi();
 
     tools::log->trace("Contracting multisite mpo tensor with sites {} | nbody {} ", sites, nbody_str);
 
@@ -542,9 +532,9 @@ Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 4> ModelFinite<Scalar>::
         if(pos == positions.front()) {
             auto t_pre = tid::tic_scope("prepending", tid::level::highest);
             if(nbody or not skip.empty()) {
-                multisite_mpo_t = get_mpo(pos).MPO_nbody_view_q(nbody, skip);
+                multisite_mpo_t = get_mpo(pos).MPO_nbody_view_hi(nbody, skip);
             } else {
-                multisite_mpo_t = get_mpo(pos).MPO_q();
+                multisite_mpo_t = get_mpo(pos).MPO_hi();
             }
             if(do_cache) {
                 if(do_trace) {
@@ -575,14 +565,14 @@ Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 4> ModelFinite<Scalar>::
                  *        |                              |                       |
                  *        3                              2                       3
                  */
-                auto mpoR_edgeR = Eigen::Tensor<QuadScalar, 4>(multisite_mpo_t.contract(edgeR.reshape(tenx::array2{edgeR.size(), 1}), tenx::idx({1}, {0})));
+                auto mpoR_edgeR = Eigen::Tensor<ScalarHi, 4>(multisite_mpo_t.contract(edgeR.reshape(tenx::array2{edgeR.size(), 1}), tenx::idx({1}, {0})));
                 multisite_mpo_t = mpoR_edgeR.shuffle(tenx::array4{0, 3, 1, 2});
             }
             continue;
         }
 
         mpoL = multisite_mpo_t;
-        mpoR = nbody or not skip.empty() ? get_mpo(pos).MPO_nbody_view_q(nbody, skip) : get_mpo(pos).MPO_q();
+        mpoR = nbody or not skip.empty() ? get_mpo(pos).MPO_nbody_view_hi(nbody, skip) : get_mpo(pos).MPO_hi();
 
         if(with_edgeR and pos == positions.back()) {
             /* We can append edgeL to the first mpo to reduce the size of subsequent operations.
@@ -593,7 +583,7 @@ Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 4> ModelFinite<Scalar>::
              *        |                              |                       |
              *        3                              2                       3
              */
-            auto mpoR_edgeR = Eigen::Tensor<QuadScalar, 4>(mpoR.contract(edgeR.reshape(tenx::array2{edgeR.size(), 1}), tenx::idx({1}, {0})));
+            auto mpoR_edgeR = Eigen::Tensor<ScalarHi, 4>(mpoR.contract(edgeR.reshape(tenx::array2{edgeR.size(), 1}), tenx::idx({1}, {0})));
             mpoR            = mpoR_edgeR.shuffle(tenx::array4{0, 3, 1, 2});
         }
 
@@ -623,7 +613,7 @@ Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 4> ModelFinite<Scalar>::
                 auto t_skip = tid::tic_scope("skipping", tid::level::highest);
                 // Trace the physical indices of this skipped mpo (this should trace an identity)
                 mpoR_traced  = mpoR.trace(tenx::array2{2, 3});
-                mpoR_traced *= mpoR_traced.constant(QuadScalar{0.5}); // divide by 2 (after tracing identity)
+                mpoR_traced *= mpoR_traced.constant(ScalarHi{0.5}); // divide by 2 (after tracing identity)
                 // Append it to the multisite mpo
                 multisite_mpo_t.device(*threads->dev) = mpoL.contract(mpoR_traced, tenx::idx({1}, {0})).shuffle(tenx::array4{0, 3, 1, 2}).reshape(new_dims);
             } else {
@@ -640,21 +630,21 @@ Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 4> ModelFinite<Scalar>::
 }
 
 template<typename Scalar>
-const Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 4> &ModelFinite<Scalar>::get_multisite_mpo_t() const {
-    auto &cache = get_cache<QuadScalar>();
+const Eigen::Tensor<typename ModelFinite<Scalar>::ScalarHi, 4> &ModelFinite<Scalar>::get_multisite_mpo_t() const {
+    auto &cache = get_cache<ScalarHi>();
     if(cache.multisite_mpo and not active_sites.empty()) {
         if constexpr(debug_cache) tools::log->trace("multisite_mpo: cache hit");
         return cache.multisite_mpo.value();
     }
-    cache.multisite_mpo = get_multisite_mpo<QuadScalar>(active_sites);
+    cache.multisite_mpo = get_multisite_mpo<ScalarHi>(active_sites);
     return cache.multisite_mpo.value();
 }
 
 template<typename Scalar>
-Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 2> ModelFinite<Scalar>::get_multisite_ham_t(const std::vector<size_t>         &sites,
+Eigen::Tensor<typename ModelFinite<Scalar>::ScalarHi, 2> ModelFinite<Scalar>::get_multisite_ham_t(const std::vector<size_t>         &sites,
                                                                                                     std::optional<std::vector<size_t>> nbody) const {
     if(sites.empty()) throw std::runtime_error("No active sites on which to build a multisite hamiltonian tensor");
-    auto &cache = get_cache<QuadScalar>();
+    auto &cache = get_cache<ScalarHi>();
     if(sites == active_sites and cache.multisite_ham and not nbody) {
         if constexpr(debug_cache) tools::log->trace("cache hit: sites{}|nbody{}", sites, nbody.has_value() ? nbody.value() : std::vector<size_t>{});
         return cache.multisite_ham.value();
@@ -677,8 +667,8 @@ Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 2> ModelFinite<Scalar>::
 }
 
 template<typename Scalar>
-const Eigen::Tensor<typename ModelFinite<Scalar>::QuadScalar, 2> &ModelFinite<Scalar>::get_multisite_ham_t() const {
-    auto &cache = get_cache<QuadScalar>();
+const Eigen::Tensor<typename ModelFinite<Scalar>::ScalarHi, 2> &ModelFinite<Scalar>::get_multisite_ham_t() const {
+    auto &cache = get_cache<ScalarHi>();
     if(cache.multisite_ham and not active_sites.empty()) return cache.multisite_ham.value();
     cache.multisite_ham = get_multisite_ham_t(active_sites);
     return cache.multisite_ham.value();
@@ -836,41 +826,20 @@ std::array<long, 4> ModelFinite<Scalar>::active_dimensions_squared() const {
 template<typename Scalar>
 void ModelFinite<Scalar>::clear_cache(LogPolicy logPolicy) const {
     if(logPolicy == LogPolicy::VERBOSE or (settings::debug and logPolicy == LogPolicy::DEBUG)) tools::log->trace("Clearing model cache");
-    cache_fp32  = Cache<fp32>();
-    cache_fp64  = Cache<fp64>();
-    cache_fp128 = Cache<fp128>();
-    cache_cx32  = Cache<cx32>();
-    cache_cx64  = Cache<cx64>();
-    cache_cx128 = Cache<cx128>();
+    caches = {};
 }
 template<typename Scalar>
 void ModelFinite<Scalar>::clear_cache_squared(LogPolicy logPolicy) const {
     if(logPolicy == LogPolicy::VERBOSE or (settings::debug and logPolicy == LogPolicy::DEBUG)) tools::log->trace("Clearing model cache");
-    cache_fp32.multisite_mpo_squared      = std::nullopt;
-    cache_fp32.multisite_ham_squared      = std::nullopt;
-    cache_fp32.multisite_mpo_squared_ids  = std::nullopt;
-    cache_fp64.multisite_mpo_squared      = std::nullopt;
-    cache_fp64.multisite_ham_squared      = std::nullopt;
-    cache_fp64.multisite_mpo_squared_ids  = std::nullopt;
-    cache_fp128.multisite_mpo_squared     = std::nullopt;
-    cache_fp128.multisite_ham_squared     = std::nullopt;
-    cache_fp128.multisite_mpo_squared_ids = std::nullopt;
-    cache_cx32.multisite_mpo_squared      = std::nullopt;
-    cache_cx32.multisite_ham_squared      = std::nullopt;
-    cache_cx32.multisite_mpo_squared_ids  = std::nullopt;
-    cache_cx64.multisite_mpo_squared      = std::nullopt;
-    cache_cx64.multisite_ham_squared      = std::nullopt;
-    cache_cx64.multisite_mpo_squared_ids  = std::nullopt;
-    cache_cx128.multisite_mpo_squared     = std::nullopt;
-    cache_cx128.multisite_ham_squared     = std::nullopt;
-    cache_cx128.multisite_mpo_squared_ids = std::nullopt;
-
-    cache_fp32.multisite_mpo_temps.clear();
-    cache_fp64.multisite_mpo_temps.clear();
-    cache_fp128.multisite_mpo_temps.clear();
-    cache_cx32.multisite_mpo_temps.clear();
-    cache_cx64.multisite_mpo_temps.clear();
-    cache_cx128.multisite_mpo_temps.clear();
+    std::apply([](auto &...cache) {
+        auto clear = [](auto &entry) {
+            entry.multisite_mpo_squared.reset();
+            entry.multisite_ham_squared.reset();
+            entry.multisite_mpo_squared_ids.reset();
+            entry.multisite_mpo_temps.clear();
+        };
+        (clear(cache), ...);
+    }, caches);
 }
 
 template<typename Scalar>

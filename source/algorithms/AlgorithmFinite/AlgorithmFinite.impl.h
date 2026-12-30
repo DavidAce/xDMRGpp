@@ -19,9 +19,8 @@
 #include "config/enums/ProjectionPolicy.h"
 #include "config/enums/ResetReason.h"
 #include "config/enums/SaturationPolicy.h"
-#include "config/enums/ScalarType.h"
 #include "config/enums/StateInit.h"
-#include "config/enums/StateInitType.h"
+#include "config/enums/ScalarDomain.h"
 #include "config/enums/StorageEvent.h"
 #include "config/enums/UpdatePolicy.h"
 #include "config/settings.h"
@@ -295,16 +294,7 @@ BondExpansionConfig AlgorithmFinite<Scalar>::get_bond_expansion_config(BondExpan
         }
     }
 
-    switch(settings::precision::optScalar) {
-        case ScalarType::FP32: bcfg.optType = OptType::FP32; break;
-        case ScalarType::FP64: bcfg.optType = OptType::FP64; break;
-        case ScalarType::FP80: bcfg.optType = OptType::FP80; break;
-        case ScalarType::FP128: bcfg.optType = OptType::FP128; break;
-        case ScalarType::CX32: bcfg.optType = OptType::CX32; break;
-        case ScalarType::CX64: bcfg.optType = OptType::CX64; break;
-        case ScalarType::CX80: bcfg.optType = OptType::CX80; break;
-        case ScalarType::CX128: bcfg.optType = OptType::CX128; break;
-    }
+    bcfg.optType = opt_type;
 
     return bcfg;
 }
@@ -1022,11 +1012,11 @@ void AlgorithmFinite<Scalar>::initialize_model() {
 }
 
 template<typename Scalar>
-void AlgorithmFinite<Scalar>::initialize_state(ResetReason reason, StateInit state_init, std::optional<StateInitType> state_type,
+void AlgorithmFinite<Scalar>::initialize_state(ResetReason reason, StateInit state_init, std::optional<ScalarDomain> initial_domain,
                                                std::optional<std::string> axis, std::optional<bool> use_eigenspinors, std::optional<std::string> pattern,
                                                std::optional<long> bond_lim, std::optional<double> trnc_lim) {
     auto t_rnd = tid::tic_scope("rnd_state", tid::level::higher);
-    if(not state_type) state_type = tensors.state->is_real() ? StateInitType::REAL : StateInitType::CPLX;
+    if(not initial_domain) initial_domain = settings::state::init::initial_domain;
     if(not axis) axis = settings::state::init::initial_axis;
     if(not use_eigenspinors) use_eigenspinors = settings::state::init::use_eigenspinors;
     if(not pattern) pattern = settings::state::init::initial_pattern;
@@ -1043,7 +1033,7 @@ void AlgorithmFinite<Scalar>::initialize_state(ResetReason reason, StateInit sta
     tools::finite::pos::activate_sites(tensors, settings::solvers::eig::max_size_shift_invert, 1);
     tensors.rebuild_edges();
     tensors.initialize_state(reason, state_init,
-                             tools::finite::mps::StateInitConfig{.type             = state_type.value(),
+                             tools::finite::mps::StateInitConfig{.domain             = initial_domain.value(),
                                                                  .axis             = axis.value(),
                                                                  .use_eigenspinors = use_eigenspinors.value(),
                                                                  .bond_lim         = bond_lim.value(),
@@ -1077,7 +1067,7 @@ void AlgorithmFinite<Scalar>::initialize_state(ResetReason reason, StateInit sta
     tools::log->info("State initialization successful:");
     tools::log->info("-- name            : {}", tensors.state->get_name());
     tools::log->info("-- type            : {}", enum2sv(state_init));
-    tools::log->info("-- value           : {}", enum2sv(state_type.value()));
+    tools::log->info("-- initial domain  : {}", enum2sv(initial_domain.value()));
     tools::log->info("-- axis            : {}", axis.value());
     tools::log->info("-- pattern         : {}", settings::state::init::initial_pattern);
     tools::log->info("-- labels          : {}", tensors.state->get_labels());

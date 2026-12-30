@@ -10,7 +10,7 @@
 #include "config/enums/OptRitz.h"
 #include "config/enums/ResetReason.h"
 #include "config/enums/StateInit.h"
-#include "config/enums/StateInitType.h"
+#include "config/enums/ScalarDomain.h"
 #include "config/settings.h"
 #include "debug/exceptions.h"
 #include "general/sfinae.h"
@@ -134,24 +134,14 @@ TensorsFinite<Scalar> &TensorsFinite<Scalar>::operator=(TensorsFinite &&other) =
 
 template<typename Scalar>
 TensorsFinite<Scalar>::TensorsFinite(const TensorsFinite &other)
-    : cache_fp32(other.cache_fp32),   //
-      cache_fp64(other.cache_fp64),   //
-      cache_fp128(other.cache_fp128), //
-      cache_cx32(other.cache_cx32),   //
-      cache_cx64(other.cache_cx64),   //
-      cache_cx128(other.cache_cx128), //
+    : caches(other.caches),
       state(std::make_unique<StateFinite<Scalar>>(*other.state)), model(std::make_unique<ModelFinite<Scalar>>(*other.model)),
       edges(std::make_unique<EdgesFinite<Scalar>>(*other.edges)), active_sites(other.active_sites), measurements(other.measurements) {}
 template<typename Scalar>
 TensorsFinite<Scalar> &TensorsFinite<Scalar>::operator=(const TensorsFinite &other) {
     // check for self-assignment
     if(this != &other) {
-        cache_fp32   = other.cache_fp32;
-        cache_fp64   = other.cache_fp64;
-        cache_fp128  = other.cache_fp128;
-        cache_cx32   = other.cache_cx32;
-        cache_cx64   = other.cache_cx64;
-        cache_cx128  = other.cache_cx128;
+        caches = other.caches;
         state        = std::make_unique<StateFinite<Scalar>>(*other.state);
         model        = std::make_unique<ModelFinite<Scalar>>(*other.model);
         edges        = std::make_unique<EdgesFinite<Scalar>>(*other.edges);
@@ -207,7 +197,7 @@ template<typename Scalar>
 void TensorsFinite<Scalar>::initialize_state(ResetReason reason, StateInit state_init, const tools::finite::mps::StateInitConfig &config) {
     state->clear_measurements();
     tools::log->debug("Initializing state [{}] to [{}] | Reason [{}] | Type [{}] | Sector [{}] | bond_lim {} | eigspinors {} | pattern {}", state->get_name(),
-                      enum2sv(state_init), enum2sv(reason), enum2sv(config.type), config.axis, config.bond_lim, config.use_eigenspinors, config.pattern);
+                      enum2sv(state_init), enum2sv(reason), enum2sv(config.domain), config.axis, config.bond_lim, config.use_eigenspinors, config.pattern);
 
     tools::log->debug("Initializing state - Before: norm {:.16f} | spin components {::+.16f}", tools::finite::measure::norm_state(get_state()),
                       tools::finite::measure::spin_components(get_state()));
@@ -464,11 +454,6 @@ bool TensorsFinite<Scalar>::is_real() const {
     const bool s_real = state->is_real();
     const bool m_real = model->is_real();
     const bool e_real = edges->is_real();
-    if(settings::model::model_type == ModelType::ising_sdual) {
-        if(not s_real) tools::log->critical("state has imaginary part");
-        if(not m_real) tools::log->critical("model has imaginary part");
-        if(not e_real) tools::log->critical("edges has imaginary part");
-    }
     return s_real and m_real and e_real;
 }
 template<typename Scalar>
@@ -483,12 +468,6 @@ bool TensorsFinite<Scalar>::has_nan() const {
 }
 template<typename Scalar>
 void TensorsFinite<Scalar>::assert_validity() const {
-    if(settings::model::model_type == ModelType::ising_sdual) {
-        if(not state->is_real()) throw except::runtime_error("state has imaginary part");
-        if(not model->is_real()) throw except::runtime_error("model has imaginary part");
-        if(not edges->is_real()) throw except::runtime_error("edges has imaginary part");
-    }
-
     state->assert_validity();
     model->assert_validity();
     edges->assert_validity();
@@ -546,12 +525,7 @@ void TensorsFinite<Scalar>::clear_measurements(LogPolicy logPolicy) const {
 template<typename Scalar>
 void TensorsFinite<Scalar>::clear_cache(LogPolicy logPolicy) const {
     if(logPolicy == LogPolicy::VERBOSE or (settings::debug and logPolicy == LogPolicy::DEBUG)) tools::log->trace("Clearing tensors cache");
-    cache_fp32  = Cache<fp32>();
-    cache_fp64  = Cache<fp64>();
-    cache_fp128 = Cache<fp128>();
-    cache_cx32  = Cache<cx32>();
-    cache_cx64  = Cache<cx64>();
-    cache_cx128 = Cache<cx128>();
+    caches = {};
     model->clear_cache(logPolicy);
     state->clear_cache(logPolicy);
 }

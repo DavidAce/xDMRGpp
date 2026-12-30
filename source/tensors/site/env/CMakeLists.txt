@@ -7,7 +7,7 @@ add_source_target(xdmrg++-tensors-env
                   EnvEne/EnvEne.inst.cpp.in
                   EnvVar/EnvVar.inst.cpp.in
                   INST_SCALARS
-                  ${DMRG_ENABLED_SCALARS}
+                  ${DMRG_NOMINAL_SCALARS}
                   OBJECT_LINK_LIBRARIES
                   xdmrg++-deps xdmrg++-flags
                   INTERFACE_LINK_LIBRARIES

@@ -3,7 +3,7 @@ add_source_target(xdmrg++-tools-finite-mpo-compress-svd
         INST_TEMPLATE_FILES
             compress/compress.svd.inst.cpp.in
         INST_SCALARS
-            ${DMRG_ENABLED_SCALARS}
+            ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
             xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -18,9 +18,7 @@ add_source_target(xdmrg++-tools-finite-mpo-compress-dpl
         INST_TEMPLATE_FILES
             compress/compress.dpl.inst.cpp.in
         INST_SCALARS
-            ${DMRG_ENABLED_SCALARS}
-            ${DMRG_HIGHPREC_REAL}
-            ${DMRG_HIGHPREC_CPLX}
+            ${DMRG_ALL_SCALARS}
         OBJECT_LINK_LIBRARIES
             xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -36,7 +34,7 @@ add_source_target(xdmrg++-tools-finite-mpo
             merge/merge.inst.cpp.in
             swap/swap.inst.cpp.in
         INST_SCALARS
-            ${DMRG_ENABLED_SCALARS}
+            ${DMRG_NOMINAL_SCALARS}
 
         OBJECT_LINK_LIBRARIES
             xdmrg++-deps xdmrg++-flags

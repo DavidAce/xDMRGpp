@@ -6,6 +6,7 @@
 #include <omp.h>
 #include <random>
 #include <stdexcept>
+#include "rnd.inst.inc"
 
 namespace rnd {
 
@@ -127,18 +128,16 @@ namespace rnd {
         for(size_t i = 0; i < n; i++) { arr[i] /= norm; }
         return arr;
     }
-    template std::vector<fp64> uniform_unit_n_sphere(size_t n);
-    template std::vector<cx64> uniform_unit_n_sphere(size_t n);
 
     std::complex<double> uniform_complex_slice(double radius_max, double angle_min, double angle_max) {
         return std::polar(uniform_double_box(0, radius_max), uniform_double_box(angle_min, angle_max));
     }
     template<typename out_t>
     out_t uniform(out_t a, out_t b) {
-        if constexpr(sfinae::is_extended_float<out_t>) {
+        if constexpr(sfinae::is_quadruple_prec_v<out_t> || std::same_as<out_t, fp80>) {
             __extension__ typedef __uint128_t __uint128;
             auto rndval = internal::with_rng128_lock(
-                [](auto &rng) { return static_cast<fp128>(rng()) / static_cast<fp128>(std::numeric_limits<__uint128>::max()); }
+                [](auto &rng) { return static_cast<out_t>(rng()) / static_cast<out_t>(std::numeric_limits<__uint128>::max()); }
             );
             return (rndval * (b - a)) + a;
         } else if constexpr(std::is_arithmetic_v<out_t>) {
@@ -146,9 +145,6 @@ namespace rnd {
             return internal::with_rng64_lock([&](auto &rng) { return distribution(rng); });
         }
     }
-    template float  uniform(float mean, float std);
-    template double uniform(double mean, double std);
-    template fp128  uniform(fp128 mean, fp128 std);
 
     template<typename out_t>
     out_t normal_box_muller(out_t mu, out_t sigma) { // Box-Muller from Wiki
@@ -160,20 +156,17 @@ namespace rnd {
 
     template<typename out_t>
     out_t normal(out_t mean, out_t std) {
-        if constexpr(sfinae::is_extended_float<out_t>) {
+        if constexpr(sfinae::is_quadruple_prec_v<out_t> || std::same_as<out_t, fp80>) {
             return normal_box_muller(mean, std);
         } else if constexpr(std::is_arithmetic_v<out_t>) {
             std::normal_distribution<out_t> distribution(mean, std);
             return internal::with_rng64_lock([&](auto &rng) { return distribution(rng); });
         }
     }
-    template fp32  normal(fp32 mean, fp32 std);
-    template fp64  normal(fp64 mean, fp64 std);
-    template fp128 normal(fp128 mean, fp128 std);
 
     template<typename out_t>
     out_t log_normal(out_t mean, out_t std) {
-        if constexpr(sfinae::is_extended_float<out_t>) {
+        if constexpr(sfinae::is_quadruple_prec_v<out_t> || std::same_as<out_t, fp80>) {
             auto n = std * normal_box_muller<out_t>(0, 1) + mean;
             return std::exp(n);
         } else if constexpr(std::is_arithmetic_v<out_t>) {
@@ -181,9 +174,6 @@ namespace rnd {
             return internal::with_rng64_lock([&](auto &rng) { return distribution(rng); });
         }
     }
-    template float   log_normal(float mean, float std);
-    template double  log_normal(double mean, double std);
-    template fp128   log_normal(fp128 mean, fp128 std);
     std::vector<int> random_with_replacement(const std::vector<int> &in) {
         std::vector<int> boot;
         boot.reserve(in.size());
@@ -217,8 +207,6 @@ namespace rnd {
     template void shuffle(std::vector<unsigned> &list);
     template void shuffle(std::vector<long> &list);
     template void shuffle(std::vector<size_t> &list);
-    template void shuffle(std::vector<double> &list);
-    template void shuffle(std::vector<fp128> &list);
     template void shuffle(std::string &list);
 
     template<typename out_t, typename Distribution>
@@ -229,7 +217,6 @@ namespace rnd {
         });
         return rndvec;
     }
-    //    template std::vetor<fp128>  random<fp128>(Distribution &&d, size_t num);
 
     template<typename out_t>
     out_t random(dist d, out_t mean, out_t width) {
@@ -248,30 +235,10 @@ namespace rnd {
             }
         }
     }
-    template float  random<float>(dist d, float mean, float width);
-    template double random<double>(dist d, double mean, double width);
-    template fp128  random<fp128>(dist d, fp128 mean, fp128 width);
-    template cx32   random<cx32>(dist d, cx32 mean, cx32 width);
-    template cx64   random<cx64>(dist d, cx64 mean, cx64 width);
-    template cx128  random<cx128>(dist d, cx128 mean, cx128 width);
-#if defined(DMRG_USE_FLOAT128) || defined(DMRG_USE_QUADMATH)
-    template fp80   random<fp80>(dist d, fp80 mean, fp80 width);
-    template cx80   random<cx80>(dist d, cx80 mean, cx80 width);
-#endif
     template<typename out_t>
     out_t random(std::string_view distribution, out_t mean, out_t width) {
         return random<out_t>(sv2enum(distribution), mean, width);
     }
-    template float  random<float>(std::string_view d, float mean, float width);
-    template double random<double>(std::string_view d, double mean, double width);
-    template fp128  random<fp128>(std::string_view d, fp128 mean, fp128 width);
-    template cx32   random<cx32>(std::string_view d, cx32 mean, cx32 width);
-    template cx64   random<cx64>(std::string_view d, cx64 mean, cx64 width);
-    template cx128  random<cx128>(std::string_view d, cx128 mean, cx128 width);
-#if defined(DMRG_USE_FLOAT128) || defined(DMRG_USE_QUADMATH)
-    template fp80   random<fp80>(std::string_view d, fp80 mean, fp80 width);
-    template cx80   random<cx80>(std::string_view d, cx80 mean, cx80 width);
-#endif
 
     template<typename out_t>
     std::vector<out_t> random(dist d, out_t mean, out_t width, size_t num) {
@@ -282,8 +249,8 @@ namespace rnd {
             auto rndvec      = std::vector<out_t>(num);
             for(size_t i = 0; i < num; ++i) rndvec[i] = out_t{rndvec_real[i], rndvec_imag[i]};
             return rndvec;
-        } else if constexpr(sfinae::is_extended_float<out_t>) {
-            std::vector<fp128> rndvec(num);
+        } else if constexpr(sfinae::is_quadruple_prec_v<out_t> || std::same_as<out_t, fp80>) {
+            std::vector<out_t> rndvec(num);
             for(auto &r : rndvec) r = random<out_t>(d, mean, width);
             return rndvec;
         } else if constexpr(std::is_arithmetic_v<out_t>) {
@@ -296,16 +263,6 @@ namespace rnd {
         } else
             throw std::runtime_error("rnd::random: unrecognized type");
     }
-    template std::vector<float>  random<float>(dist d, float mean, float width, size_t num);
-    template std::vector<double> random<double>(dist d, double mean, double width, size_t num);
-    template std::vector<fp128>  random<fp128>(dist d, fp128 mean, fp128 width, size_t num);
-    template std::vector<cx32>   random<cx32>(dist d, cx32 mean, cx32 width, size_t num);
-    template std::vector<cx64>   random<cx64>(dist d, cx64 mean, cx64 width, size_t num);
-    template std::vector<cx128>  random<cx128>(dist d, cx128 mean, cx128 width, size_t num);
-#if defined(DMRG_USE_FLOAT128) || defined(DMRG_USE_QUADMATH)
-    template std::vector<fp80>   random<fp80>(dist d, fp80 mean, fp80 width, size_t num);
-    template std::vector<cx80>   random<cx80>(dist d, cx80 mean, cx80 width, size_t num);
-#endif
 
     template<typename out_t>
     std::vector<out_t> random(dist d, out_t mean, out_t width, const std::vector<out_t> &weights) {
@@ -313,45 +270,20 @@ namespace rnd {
         for(size_t i = 0; i < weights.size(); ++i) rndvec[i] *= weights[i];
         return rndvec;
     }
-    template std::vector<cx32>   random<cx32>(dist d, cx32 mean, cx32 width, const std::vector<cx32> &weights);
-    template std::vector<cx64>   random<cx64>(dist d, cx64 mean, cx64 width, const std::vector<cx64> &weights);
-    template std::vector<cx128>  random<cx128>(dist d, cx128 mean, cx128 width, const std::vector<cx128> &weights);
-    template std::vector<float>  random<float>(dist d, float mean, float width, const std::vector<float> &weights);
-    template std::vector<double> random<double>(dist d, double mean, double width, const std::vector<double> &weights);
-    template std::vector<fp128>  random<fp128>(dist d, fp128 mean, fp128 width, const std::vector<fp128> &weights);
-#if defined(DMRG_USE_FLOAT128) || defined(DMRG_USE_QUADMATH)
-    template std::vector<fp80>   random<fp80>(dist d, fp80 mean, fp80 width, const std::vector<fp80> &weights);
-    template std::vector<cx80>   random<cx80>(dist d, cx80 mean, cx80 width, const std::vector<cx80> &weights);
-#endif
 
     template<typename out_t>
     std::vector<out_t> random(std::string_view distribution, out_t mean, out_t width, size_t num) {
         return random<out_t>(sv2enum(distribution), mean, width, num);
     }
-    template std::vector<float>  random<float>(std::string_view d, float mean, float width, size_t num);
-    template std::vector<double> random<double>(std::string_view d, double mean, double width, size_t num);
-    template std::vector<fp128>  random<fp128>(std::string_view d, fp128 mean, fp128 width, size_t num);
-    template std::vector<cx32>   random<cx32>(std::string_view d, cx32 mean, cx32 width, size_t num);
-    template std::vector<cx64>   random<cx64>(std::string_view d, cx64 mean, cx64 width, size_t num);
-    template std::vector<cx128>  random<cx128>(std::string_view d, cx128 mean, cx128 width, size_t num);
-#if defined(DMRG_USE_FLOAT128) || defined(DMRG_USE_QUADMATH)
-    template std::vector<fp80>   random<fp80>(std::string_view d, fp80 mean, fp80 width, size_t num);
-    template std::vector<cx80>   random<cx80>(std::string_view d, cx80 mean, cx80 width, size_t num);
-#endif
 
     template<typename out_t>
     std::vector<out_t> random(std::string_view distribution, out_t mean, out_t width, const std::vector<out_t> &weights) {
         return random<out_t>(sv2enum(distribution), mean, width, weights);
     }
-    template std::vector<float>  random<float>(std::string_view d, float mean, float width, const std::vector<float> &weights);
-    template std::vector<double> random<double>(std::string_view d, double mean, double width, const std::vector<double> &weights);
-    template std::vector<fp128>  random<fp128>(std::string_view d, fp128 mean, fp128 width, const std::vector<fp128> &weights);
-    template std::vector<cx32>   random<cx32>(std::string_view d, cx32 mean, cx32 width, const std::vector<cx32> &weights);
-    template std::vector<cx64>   random<cx64>(std::string_view d, cx64 mean, cx64 width, const std::vector<cx64> &weights);
-    template std::vector<cx128>  random<cx128>(std::string_view d, cx128 mean, cx128 width, const std::vector<cx128> &weights);
-#if defined(DMRG_USE_FLOAT128) || defined(DMRG_USE_QUADMATH)
-    template std::vector<fp80>   random<fp80>(std::string_view d, fp80 mean, fp80 width, const std::vector<fp80> &weights);
-    template std::vector<cx80>   random<cx80>(std::string_view d, cx80 mean, cx80 width, const std::vector<cx80> &weights);
+
+#if DMRG_NOMINAL_PRECISION == 64
+template std::vector<Real> uniform_unit_n_sphere(size_t);
+template std::vector<Cplx> uniform_unit_n_sphere(size_t);
 #endif
 
 }

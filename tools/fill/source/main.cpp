@@ -21,7 +21,7 @@
 #include <omp.h>
 
 namespace fs = std::filesystem;
-using scalar_t = cx64;
+using scalar_t = Cplx;
 
 std::vector<h5pp::fs::path> find_h5_dirs() {
     std::vector<h5pp::fs::path> result;
@@ -162,7 +162,7 @@ int main(int argc, char *argv[]) {
                     // Load the subsystem entanglement entropy instead of calculating it (expensive!)
                     auto L    = state.get_length<long>();
                     auto sees = h5tgt.dataset("xDMRG/state_emid/subsystem_entanglement_entropies").read<std::optional<Eigen::Tensor<double, 3>>>();
-                    if(sees.has_value()) state.measurements.subsystem_entanglement_entropies = Eigen::Map<Eigen::ArrayXXd>(sees->data(), L, L);
+                    if(sees.has_value()) state.measurements.subsystem_entanglement_entropies = Eigen::Map<Eigen::ArrayXXd>(sees->data(), L, L).cast<Real>();
 
                     status.event = StorageEvent::FINISHED;
                     save_data(h5tgt, state, status);
@@ -173,7 +173,7 @@ int main(int argc, char *argv[]) {
                         state.clear_measurements();
                         state.clear_cache();
                         if(sees.has_value() and sees->dimension(2) > static_cast<long>(sidx))
-                            state.measurements.subsystem_entanglement_entropies = Eigen::Map<Eigen::ArrayXXd>(sees->data() + sidx * L * L, L, L);
+                            state.measurements.subsystem_entanglement_entropies = Eigen::Map<Eigen::ArrayXXd>(sees->data() + sidx * L * L, L, L).cast<Real>();
                         save_data(h5tgt, state, srec);
                     }
 
@@ -183,7 +183,7 @@ int main(int argc, char *argv[]) {
                         state.clear_measurements();
                         state.clear_cache();
                         if(sees.has_value() and sees->dimension(2) > static_cast<long>(sidx))
-                            state.measurements.subsystem_entanglement_entropies = Eigen::Map<Eigen::ArrayXXd>(sees->data() + sidx * L * L, L, L);
+                            state.measurements.subsystem_entanglement_entropies = Eigen::Map<Eigen::ArrayXXd>(sees->data() + sidx * L * L, L, L).cast<Real>();
                         save_data(h5tgt, state, srec);
                     }
                 }

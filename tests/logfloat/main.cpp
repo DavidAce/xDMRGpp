@@ -8,18 +8,7 @@
 #include <fmt/std.h>
 #include <unsupported/Eigen/CXX11/Tensor>
 
-#if defined(__has_include)
-    #if __has_include(<stdfloat>)
-        #include <stdfloat>
-        #define XDMRG_TEST_HAS_STDFLOAT 1
-    #else
-        #define XDMRG_TEST_HAS_STDFLOAT 0
-    #endif
-#else
-    #define XDMRG_TEST_HAS_STDFLOAT 0
-#endif
-
-#if defined(__clang__) || !XDMRG_TEST_HAS_STDFLOAT
+#if !defined(DMRG_HAS_FLOAT128)
 int main() {
     fmt::print("Skipping std::float128_t logfloat test on this toolchain\n");
     return 0;

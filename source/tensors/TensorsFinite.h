@@ -29,7 +29,7 @@ enum class ModelType;
 enum class OptRitz;
 enum class ResetReason;
 enum class StateInit;
-enum class StateInitType;
+enum class ScalarDomain;
 template<typename Scalar>
 class StateFinite;
 template<typename Scalar>
@@ -54,12 +54,10 @@ class TensorsFinite {
         std::optional<Eigen::Tensor<T, 2>> effective_hamiltonian_squared    = std::nullopt;
     };
 
-    mutable Cache<fp32>  cache_fp32;
-    mutable Cache<fp64>  cache_fp64;
-    mutable Cache<fp128> cache_fp128;
-    mutable Cache<cx32>  cache_cx32;
-    mutable Cache<cx64>  cache_cx64;
-    mutable Cache<cx128> cache_cx128;
+    using HighScalar = HigherPrecision<Scalar>;
+    using Caches = std::conditional_t<std::same_as<Scalar, HighScalar>, std::tuple<Cache<Scalar>>,
+                                      std::tuple<Cache<Scalar>, Cache<HighScalar>>>;
+    mutable Caches caches;
     template<typename T>
     Cache<T> &get_cache();
     template<typename T>
@@ -237,13 +235,5 @@ env_pair<Eigen::Tensor<T, 3>> TensorsFinite<Scalar>::get_multisite_env_ene_block
 template<typename Scalar>
 template<typename T>
 typename TensorsFinite<Scalar>::template Cache<T> &TensorsFinite<Scalar>::get_cache() const {
-    /* clang-format off */
-  if constexpr(std::is_same_v<T, fp32>) { return cache_fp32; }
-  else if constexpr(std::is_same_v<T, fp64>) { return cache_fp64; }
-  else if constexpr(std::is_same_v<T, fp128>) { return cache_fp128; }
-  else if constexpr(std::is_same_v<T, cx32>) { return cache_cx32; }
-  else if constexpr(std::is_same_v<T, cx64>) { return cache_cx64; }
-  else if constexpr(std::is_same_v<T, cx128>) { return cache_cx128; }
-  else throw std::logic_error("unrecognized cache type T");
-    /* clang-format on */
+    return std::get<Cache<T>>(caches);
 }

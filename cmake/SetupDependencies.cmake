@@ -10,21 +10,12 @@ if(BLA_VENDOR MATCHES Intel OR ENV{BLA_VENDOR} MATCHES Intel)
 endif()
 
 
-### Set the floating point type high-precision arithmetic (used in lbit Hamiltonian parameters
-### for accurate long time-scale evolution)
-if(DMRG_USE_FLOAT128)
-    include(cmake/CheckStdFloat128.cmake)
-    check_std_float128_t()
-    target_compile_definitions(xdmrg++-flags INTERFACE DMRG_USE_FLOAT128 DMRG_HIGHPREC_REAL=fp128 DMRG_HIGHPREC_CPLX=cx128 H5PP_USE_FLOAT128 GRIT_USE_FLOAT128)
-elseif(DMRG_USE_QUADMATH)
-    find_package(quadmath REQUIRED BYPASS_PROVIDER)
-    target_compile_definitions(xdmrg++-flags INTERFACE DMRG_USE_QUADMATH DMRG_HIGHPREC_REAL=fp128 DMRG_HIGHPREC_CPLX=cx128 H5PP_USE_QUADMATH)
-    target_link_libraries(xdmrg++-deps INTERFACE quadmath::quadmath)
-else()
-    target_compile_definitions(xdmrg++-flags INTERFACE DMRG_HIGHPREC_REAL=fp80 DMRG_HIGHPREC_CPLX=cx80)
-endif ()
-
-
+if(DMRG_STDFLOAT128_WORKS)
+    target_compile_definitions(xdmrg++-flags INTERFACE H5PP_USE_FLOAT128)
+endif()
+if(DMRG_HAS_FLOAT128)
+    target_compile_definitions(xdmrg++-flags INTERFACE GRIT_USE_FLOAT128)
+endif()
 
 # Setup dependencies
 find_package(Threads                      REQUIRED BYPASS_PROVIDER)

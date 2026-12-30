@@ -9,14 +9,14 @@ add_source_target(xdmrg++-tensors-mpo
                   LBit/LBit.inst.cpp.in
                   XXZ/XXZ.inst.cpp.in
                   INST_SCALARS
-                  ${DMRG_ENABLED_SCALARS}
+                  ${DMRG_NOMINAL_SCALARS}
                   INST_PAIR_TEMPLATE_FILES
                   MpoSite/MpoSite.pair.inst.cpp.in
-                  INST_PAIR_DIAGONAL
-                  INST_PAIR_OUTER_SCALARS
-                  ${DMRG_ENABLED_SCALARS}
-                  INST_PAIR_INNER_SCALARS
-                  ${DMRG_ENABLED_SCALARS}
+                  INST_PAIRS
+                  ${DMRG_NOMINAL_REAL}:${DMRG_NOMINAL_REAL}
+                  ${DMRG_NOMINAL_CPLX}:${DMRG_NOMINAL_CPLX}
+                  ${DMRG_NOMINAL_REAL}:${DMRG_HIGHEST_REAL}
+                  ${DMRG_NOMINAL_CPLX}:${DMRG_HIGHEST_CPLX}
                   OBJECT_LINK_LIBRARIES
                   xdmrg++-deps xdmrg++-flags
                   INTERFACE_LINK_LIBRARIES

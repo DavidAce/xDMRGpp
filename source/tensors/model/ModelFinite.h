@@ -29,7 +29,7 @@ template<typename Scalar>
 class ModelFinite {
     private:
     using RealScalar                    = decltype(std::real(std::declval<Scalar>()));
-    using QuadScalar                    = std::conditional_t<sfinae::is_std_complex_v<Scalar>, cxX, fpX>;
+    using ScalarHi                    = HigherPrecision<Scalar>;
     static constexpr bool debug_nbody   = false;
     static constexpr bool debug_cache   = false;
     static constexpr bool verbose_nbody = false;
@@ -47,25 +47,11 @@ class ModelFinite {
         std::optional<std::vector<size_t>>                   multisite_mpo_squared_ids = std::nullopt;
     };
 
-    mutable Cache<fp32>  cache_fp32;
-    mutable Cache<fp64>  cache_fp64;
-    mutable Cache<fp128> cache_fp128;
-    mutable Cache<cx32>  cache_cx32;
-    mutable Cache<cx64>  cache_cx64;
-    mutable Cache<cx128> cache_cx128;
+    using Caches = std::conditional_t<std::same_as<Scalar, ScalarHi>, std::tuple<Cache<Scalar>>,
+                                      std::tuple<Cache<Scalar>, Cache<ScalarHi>>>;
+    mutable Caches caches;
     template<typename T>
-    Cache<T> &get_cache() const {
-        /* clang-format off */
-        if      constexpr(std::is_same_v<T, fp32>) { return cache_fp32; }
-        else if constexpr(std::is_same_v<T, fp64>) { return cache_fp64; }
-        else if constexpr(std::is_same_v<T, fp128>) { return cache_fp128; }
-        else if constexpr(std::is_same_v<T, cx32>) { return cache_cx32; }
-        else if constexpr(std::is_same_v<T, cx64>) { return cache_cx64; }
-        else if constexpr(std::is_same_v<T, cx128>) { return cache_cx128; }
-        else static_assert(sfinae::invalid_type_v<T>);
-        /* clang-format on */
-        throw std::runtime_error("Invalid type");
-    }
+    Cache<T> &get_cache() const { return std::get<Cache<T>>(caches); }
 
     //    std::vector<Eigen::Tensor<cx64, 4>> get_compressed_mpos(std::vector<Eigen::Tensor<cx64, 4>> mpos);
 
@@ -118,7 +104,7 @@ class ModelFinite {
     [[nodiscard]] std::vector<std::reference_wrapper<MpoSite<Scalar>>>       get_mpo_active();
     [[nodiscard]] std::vector<Eigen::Tensor<Scalar, 4>>     get_mpo_tensors(Scalar energy_shift_per_site = 0, MposWithEdges withEdges = MposWithEdges::ON,
                                                                             MpoCompress compress = MpoCompress::AUTO) const;
-    [[nodiscard]] std::vector<Eigen::Tensor<QuadScalar, 4>> get_mpo_tensors_q(Scalar energy_shift_per_site = 0, MposWithEdges withEdges = MposWithEdges::ON,
+    [[nodiscard]] std::vector<Eigen::Tensor<ScalarHi, 4>> get_mpo_tensors_hi(Scalar energy_shift_per_site = 0, MposWithEdges withEdges = MposWithEdges::ON,
                                                                               MpoCompress compress = MpoCompress::AUTO) const;
 
     [[nodiscard]] std::vector<Eigen::Tensor<Scalar, 4>> get_mpo2_tensors(Scalar energy_shift_per_site = 0, MposWithEdges withEdges = MposWithEdges::ON,
@@ -158,10 +144,10 @@ class ModelFinite {
     template<typename T> [[nodiscard]] const Eigen::Tensor<T, 4>   &get_multisite_mpo() const;
     template<typename T> [[nodiscard]] const Eigen::Tensor<T, 2>   &get_multisite_ham() const;
 
-    [[nodiscard]] Eigen::Tensor<QuadScalar, 4>  get_multisite_mpo_t(const std::vector<size_t> &sites, std::optional<std::vector<size_t>> nbody = std::nullopt, bool with_edgeL = false, bool with_edgeR = false) const;
-    [[nodiscard]] Eigen::Tensor<QuadScalar, 2>  get_multisite_ham_t(const std::vector<size_t> &sites, std::optional<std::vector<size_t>> nbody = std::nullopt) const;
-    [[nodiscard]] const Eigen::Tensor<QuadScalar, 4> &get_multisite_mpo_t() const;
-    [[nodiscard]] const Eigen::Tensor<QuadScalar, 2> &get_multisite_ham_t() const;
+    [[nodiscard]] Eigen::Tensor<ScalarHi, 4>  get_multisite_mpo_t(const std::vector<size_t> &sites, std::optional<std::vector<size_t>> nbody = std::nullopt, bool with_edgeL = false, bool with_edgeR = false) const;
+    [[nodiscard]] Eigen::Tensor<ScalarHi, 2>  get_multisite_ham_t(const std::vector<size_t> &sites, std::optional<std::vector<size_t>> nbody = std::nullopt) const;
+    [[nodiscard]] const Eigen::Tensor<ScalarHi, 4> &get_multisite_mpo_t() const;
+    [[nodiscard]] const Eigen::Tensor<ScalarHi, 2> &get_multisite_ham_t() const;
 
     template<typename T> [[nodiscard]] Eigen::Tensor<T, 4>        get_multisite_mpo_shifted_view(Scalar energy_per_site) const;
     template<typename T> [[nodiscard]] Eigen::Tensor<T, 4>        get_multisite_mpo_squared_shifted_view(Scalar energy_per_site) const;

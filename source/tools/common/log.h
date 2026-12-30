@@ -9,7 +9,7 @@
 #include <type_traits>
 #include <utility>
 
-#if defined(DMRG_USE_FLOAT128)
+#if defined(DMRG_HAS_FLOAT128)
     #include <stdfloat>
 #endif
 
@@ -36,7 +36,7 @@ namespace tools::logfmt {
     static_assert(std::same_as<adapted_arg_t<std::vector<size_t>>, fmtwrap::listed_view<std::vector<size_t>>>,
                   "Iterable ranges should be adapted through the lightweight range formatter.");
     static_assert(!fmtwrap::contiguous_floating_range<std::string>, "Text types must not be treated as numeric ranges.");
-#if defined(DMRG_USE_FLOAT128) && defined(__STDCPP_FLOAT128_T__)
+#if defined(DMRG_HAS_FLOAT128) && defined(__STDCPP_FLOAT128_T__)
     static_assert(std::same_as<adapted_arg_t<std::float128_t>, fp<std::float128_t>>,
                   "Extended floating-point types must be wrapped in fp before reaching fmt.");
     static_assert(std::same_as<adapted_arg_t<std::complex<std::float128_t>>, fp<std::complex<std::float128_t>>>,

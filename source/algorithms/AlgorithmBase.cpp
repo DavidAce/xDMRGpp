@@ -14,6 +14,7 @@
 #include "math/stat.h"
 #include "tools/common/h5.h"
 #include "tools/common/log.h"
+#include "AlgorithmBase.inst.inc"
 AlgorithmBase::AlgorithmBase(OptRitz opt_ritz_, AlgorithmType algo_type_) {
     status.opt_ritz  = opt_ritz_;
     status.algo_type = algo_type_;
@@ -92,9 +93,6 @@ size_t AlgorithmBase::count_convergence(const std::vector<T> &Y_vec, T threshold
 
     return std::max(scount, rcount);
 }
-template size_t AlgorithmBase::count_convergence(const std::vector<fp32> &Y_vec, fp32 threshold, size_t start_idx, bool count_negative_as_converged);
-template size_t AlgorithmBase::count_convergence(const std::vector<fp64> &Y_vec, fp64 threshold, size_t start_idx, bool count_negative_as_converged);
-template size_t AlgorithmBase::count_convergence(const std::vector<fp128> &Y_vec, fp128 threshold, size_t start_idx, bool count_negative_as_converged);
 
 template<typename T>
 AlgorithmBase::SaturationReport<T> AlgorithmBase::check_saturation(const std::vector<T> &Y_vec, T sensitivity, SaturationPolicy policy) {
@@ -204,7 +202,3 @@ AlgorithmBase::SaturationReport<T> AlgorithmBase::check_saturation(const std::ve
     report.has_saturated     = report.saturated_count > 0;
     return report;
 }
-
-template AlgorithmBase::SaturationReport<fp32>  AlgorithmBase::check_saturation(const std::vector<fp32> &Y_vec, fp32 sensitivity, SaturationPolicy policy);
-template AlgorithmBase::SaturationReport<fp64>  AlgorithmBase::check_saturation(const std::vector<fp64> &Y_vec, fp64 sensitivity, SaturationPolicy policy);
-template AlgorithmBase::SaturationReport<fp128> AlgorithmBase::check_saturation(const std::vector<fp128> &Y_vec, fp128 sensitivity, SaturationPolicy policy);

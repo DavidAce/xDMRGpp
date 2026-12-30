@@ -2,26 +2,7 @@
 #include "float.h"
 #include <Eigen/Core>
 namespace Eigen {
-#if defined(DMRG_USE_QUADMATH) || defined(DMRG_USE_FLOAT128)
-    template<>
-    struct NumTraits<fp128> : NumTraits<double> // permits to get the epsilon, dummy_precision, lowest, highest functions
-    {
-        typedef fp128 Real;
-        typedef fp128 NonInteger;
-        typedef fp128 Nested;
-
-        enum { IsComplex = 0, IsInteger = 0, IsSigned = 1, RequireInitialization = 1, ReadCost = 1, AddCost = 3, MulCost = 3 };
-    };
-
-    template<>
-    struct NumTraits<cx128> : NumTraits<cx64> // permits to get the epsilon, dummy_precision, lowest, highest functions
-    {
-        typedef fp128 Real;
-        typedef fp128 NonInteger;
-        typedef fp128 Nested;
-        enum { IsComplex = 1, IsInteger = 0, IsSigned = 1, RequireInitialization = 1, ReadCost = 1, AddCost = 6, MulCost = 6 };
-    };
-
+#if defined(DMRG_HAS_FLOAT128)
     namespace numext {
         template<size_t Size>
         struct get_integer_by_size;
@@ -65,6 +46,15 @@ namespace Eigen {
         };
 
     }
+
+    template<>
+    struct NumTraits<fp128> : GenericNumTraits<fp128> {
+        // GenericNumTraits obtains the limits from std::numeric_limits<fp128>.
+        // Eigen's std::complex specialization forwards its precision queries here.
+        static constexpr fp128 dummy_precision() { return fp128{1e-30L}; }
+
+        enum { RequireInitialization = 1, ReadCost = 1, AddCost = 3, MulCost = 3 };
+    };
 #endif
 
 }

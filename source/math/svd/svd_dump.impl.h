@@ -21,10 +21,12 @@ namespace svd::internal {
         std::string sfx;
         if(std::is_same_v<Scalar, fp32>) sfx = "fp32";
         if(std::is_same_v<Scalar, fp64>) sfx = "fp64";
-        if(std::is_same_v<Scalar, fp128>) sfx = "fp128";
+        if(std::is_same_v<Scalar, fp80>) sfx = "fp80";
+        if(sfinae::is_fp128_v<Scalar>) sfx = "fp128";
         if(std::is_same_v<Scalar, cx32>) sfx = "cx32";
         if(std::is_same_v<Scalar, cx64>) sfx = "cx64";
-        if(std::is_same_v<Scalar, cx128>) sfx = "cx128";
+        if(std::is_same_v<Scalar, cx80>) sfx = "cx80";
+        if(sfinae::is_cx128_v<Scalar>) sfx = "cx128";
 
         if(A.size() > 0)
             file.dataset(fmt::format("{}/A_{}", group_name, sfx)).create(A, h5pp::DatasetCreateOptions{.h5Layout = H5D_layout_t::H5D_CHUNKED}).write(A);

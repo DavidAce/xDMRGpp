@@ -23,12 +23,9 @@ size_t tools::infinite::measure::length(const EdgesInfinite<Scalar> &edges) {
 template<typename Scalar>
 RealScalar<Scalar> tools::infinite::measure::norm(const StateInfinite<Scalar> &state) {
     if(state.measurements.norm) return state.measurements.norm.value();
-    auto norm    = tenx::norm(state.get_2site_mps());
-    using Real   = RealScalar<Scalar>;
-    auto slack   = static_cast<Real>(settings::precision::max_norm_slack);
-    auto eps     = std::numeric_limits<RealScalar<Scalar>>::epsilon();
-    auto normTol = slack * eps;
-    auto normErr = std::abs(norm - RealScalar<Scalar>{1});
+    auto       norm    = tenx::norm(state.get_2site_mps());
+    const auto normTol = settings::numeric::norm_tolerance<RealScalar<Scalar>>();
+    auto       normErr = std::abs(norm - RealScalar<Scalar>{1});
     if(normErr > normTol) tools::log->debug("norm: far from unity: {:.5e}", normErr);
     state.measurements.norm = std::abs(norm);
     return state.measurements.norm.value();

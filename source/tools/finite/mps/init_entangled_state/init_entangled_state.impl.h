@@ -1,6 +1,6 @@
 #pragma once
 #include "../../mps.h"
-#include "config/enums/StateInitType.h"
+#include "config/enums/ScalarDomain.h"
 #include "config/settings.h"
 #include "debug/exceptions.h"
 #include "general/iter.h"
@@ -54,20 +54,19 @@ Eigen::Tensor<Scalar, 2> get_random_unitary_matrix(long rows, long cols) {
 
 template<typename Scalar>
 void tools::finite::mps::init::set_midchain_singlet_neel_state(StateFinite<Scalar> &state, const StateInitConfig &config) {
-    tools::log->debug("Setting Néel state of type {} on axis {} with a midchain singlet {}", enum2sv(config.type), config.axis,
+    tools::log->debug("Setting Néel state of type {} on axis {} with a midchain singlet {}", enum2sv(config.domain), config.axis,
                       config.pattern.empty() ? "" : fmt::format(" | from pattern: {}", config.pattern));
     move_center_point_to_middle(state);
-    Eigen::Tensor<cx64, 1> L(1);
-    L.setConstant(cx64{1.0, 0.0});
-    Eigen::Tensor<cx64, 1> LC(2); // L for the singlet
-    LC.setConstant(RealScalar<Scalar>(1.0 / std::sqrt(2)));
+    Eigen::Tensor<Real, 1> L(1);
+    L.setConstant(Real{1});
+    Eigen::Tensor<Real, 1> LC(2); // L for the singlet
+    LC.setConstant(Real{1} / std::sqrt(Real{2}));
     auto axus = qm::spin::half::get_axis_unsigned(config.axis);
-    if(config.type == StateInitType::REAL and axus == "y") throw std::runtime_error("StateInitType REAL incompatible with state on axis [y] which impliex CPLX");
-    using namespace qm::spin::half::tensor;
-    std::array<Eigen::Tensor<cx64, 3>, 2> spinors = {get_spinor(axus, +1).reshape(tenx::array3{2, 1, 1}), //
-                                                     get_spinor(axus, -1).reshape(tenx::array3{2, 1, 1})};
-    Eigen::Tensor<cx64, 3>                singlet_a(2, 1, 2);
-    Eigen::Tensor<cx64, 3>                singlet_b(2, 2, 1);
+    if(config.domain == ScalarDomain::REAL and axus == "y") throw std::runtime_error("A y-axis spinor requires state::init::initial_domain = CPLX");
+    std::array<Eigen::Tensor<Cplx, 3>, 2> spinors = {qm::spin::half::get_spinor<Eigen::Tensor<Cplx, 1>>(axus, +1).reshape(tenx::array3{2, 1, 1}), //
+                                                     qm::spin::half::get_spinor<Eigen::Tensor<Cplx, 1>>(axus, -1).reshape(tenx::array3{2, 1, 1})};
+    Eigen::Tensor<Cplx, 3>                singlet_a(2, 1, 2);
+    Eigen::Tensor<Cplx, 3>                singlet_b(2, 2, 1);
     singlet_a.slice(std::array<long, 3>{0, 0, 0}, std::array<long, 3>{2, 1, 1}) = spinors[0];  // a_up
     singlet_a.slice(std::array<long, 3>{0, 0, 1}, std::array<long, 3>{2, 1, 1}) = spinors[1];  // a_down
     singlet_b.slice(std::array<long, 3>{0, 0, 0}, std::array<long, 3>{2, 1, 1}) = spinors[1];  // b_down
@@ -133,15 +132,15 @@ void tools::finite::mps::init::set_random_entangled_state_haar(StateFinite<Scala
         Eigen::Tensor<Scalar, 2> U;
         Eigen::Tensor<Scalar, 3> G(spin_dim, chiL, chiR);
         if(label == "A") {
-            if(config.type == StateInitType::REAL) U = get_random_unitary_matrix<RealScalar<Scalar>>(spin_dim * chiL, chiR).template cast<Scalar>();
-            if(config.type == StateInitType::CPLX) U = get_random_unitary_matrix<Scalar>(spin_dim * chiL, chiR);
+            if(config.domain == ScalarDomain::REAL) U = get_random_unitary_matrix<RealScalar<Scalar>>(spin_dim * chiL, chiR).template cast<Scalar>();
+            if(config.domain == ScalarDomain::CPLX) U = get_random_unitary_matrix<Scalar>(spin_dim * chiL, chiR);
             chiR     = U.dimension(1);
             auto rsh = std::array<long, 3>{spin_dim, chiL, chiR};
             G        = U.reshape(rsh);
         }
         if(label == "B") {
-            if(config.type == StateInitType::REAL) U = get_random_unitary_matrix<RealScalar<Scalar>>(spin_dim * chiR, chiL).template cast<Scalar>();
-            if(config.type == StateInitType::CPLX) U = get_random_unitary_matrix<Scalar>(spin_dim * chiR, chiL);
+            if(config.domain == ScalarDomain::REAL) U = get_random_unitary_matrix<RealScalar<Scalar>>(spin_dim * chiR, chiL).template cast<Scalar>();
+            if(config.domain == ScalarDomain::CPLX) U = get_random_unitary_matrix<Scalar>(spin_dim * chiR, chiL);
             chiL     = U.dimension(1);
             auto rsh = std::array<long, 3>{spin_dim, chiR, chiL};
             auto shf = std::array<long, 3>{0, 2, 1};
@@ -189,19 +188,15 @@ void tools::finite::mps::init::set_random_entangled_state_with_random_spinors(St
         std::sort(Ltmp.data(), Ltmp.data() + Ltmp.size(), std::greater<RealScalar<Scalar>>());
         Eigen::Tensor<Scalar, 1> L = tenx::TensorCast(Ltmp.normalized()).template cast<Scalar>();
         Eigen::Tensor<Scalar, 3> G(spin_dim, chiL, chiR);
-        if(config.type == StateInitType::REAL) {
+        if(config.domain == ScalarDomain::REAL) {
             VectorReal Gtmp = VectorReal(size).unaryExpr([]([[maybe_unused]] auto dummy) { return rnd::uniform<RealScalar<Scalar>>(-1, 1); });
             G               = tenx::TensorCast(Gtmp.normalized(), spin_dim, chiL, chiR).template cast<Scalar>();
-        } else if(config.type == StateInitType::CPLX) {
+        } else if(config.domain == ScalarDomain::CPLX) {
             if constexpr(sfinae::is_std_complex_v<Scalar>) {
                 VectorType Gtmp = VectorType(size).unaryExpr([]([[maybe_unused]] auto dummy) { return rnd::uniform_complex_in_circle<RealScalar<Scalar>>(1); });
                 G               = tenx::TensorCast(Gtmp.normalized(), spin_dim, chiL, chiR).template cast<Scalar>();
             } else {
-                tools::log->warn("set_random_entangled_state_with_random_spinors: Detected StateInitType::CPLX, but the state has real scalar type [{}]. \n"
-                                 "Reverting the distribution uniform_complex_in_circle(1) -> uniform(-1,1)",
-                                 sfinae::type_name<Scalar>());
-                VectorType Gtmp = VectorType(size).unaryExpr([]([[maybe_unused]] auto dummy) { return rnd::uniform<RealScalar<Scalar>>(-1, 1); });
-                G               = tenx::TensorCast(Gtmp.normalized(), spin_dim, chiL, chiR).template cast<Scalar>();
+                throw except::logic_error("state::init::initial_domain = CPLX requires numeric::tensor_domain = CPLX");
             }
         }
 
@@ -220,7 +215,7 @@ void tools::finite::mps::init::set_random_entangled_state_with_random_spinors(St
 }
 
 template<typename Scalar>
-Eigen::Tensor<Scalar, 3> get_random_spinor_tensor(const std::array<long, 3> &dims, std::string_view label, const std::vector<Eigen::VectorXcd> &eigenspinors) {
+Eigen::Tensor<Scalar, 3> get_random_spinor_tensor(const std::array<long, 3> &dims, std::string_view label, const std::vector<Eigen::Matrix<Cplx, Eigen::Dynamic, 1>> &eigenspinors) {
     using MatrixType = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic>;
     using RealScalar = typename MatrixType::RealScalar;
     if(label == "A") {
@@ -242,7 +237,7 @@ Eigen::Tensor<Scalar, 3> get_random_spinor_tensor(const std::array<long, 3> &dim
                 }
                 Gmap.colwise().normalize();
                 auto GtG   = Gmap.adjoint() * Gmap;
-                isIdentity = GtG.isIdentity(RealScalar{1e-12f});
+                isIdentity = GtG.isIdentity(settings::numeric::norm_tolerance<RealScalar>());
                 if(isIdentity) break;
             }
             if(isIdentity) break;
@@ -260,14 +255,14 @@ void tools::finite::mps::init::set_random_entangled_state_on_axes_using_eigenspi
                                                                                      const StateInitConfig         &config) {
     auto spin_dim        = state.template get_mps_site<size_t>(0).spin_dim();
     auto bond_dimensions = init::get_valid_bond_dimensions(state.get_length() + 1, spin_dim, config.bond_lim);
-    auto eigenspinors    = std::vector<Eigen::VectorXcd>();
+    auto eigenspinors    = std::vector<Eigen::Matrix<Cplx, Eigen::Dynamic, 1>>();
     tools::log->info("Setting random entangled state on axes {}: bond dims {}", axes, bond_dimensions);
     using VectorReal = Eigen::Matrix<RealScalar<Scalar>, Eigen::Dynamic, 1>;
     for(const auto &axis : axes) {
         auto axus = qm::spin::half::get_axis_unsigned(axis);
-        if(config.type == StateInitType::REAL and axus == "y") throw except::logic_error("axis y is incompatible with StateInitType::REAL");
-        eigenspinors.emplace_back(qm::spin::half::get_spinor(axus, 1));
-        eigenspinors.emplace_back(qm::spin::half::get_spinor(axus, -1));
+        if(config.domain == ScalarDomain::REAL and axus == "y") throw except::logic_error("A y-axis spinor requires state::init::initial_domain = CPLX");
+        eigenspinors.emplace_back(qm::spin::half::get_spinor<Eigen::Matrix<Cplx, Eigen::Dynamic, 1>>(axus, 1));
+        eigenspinors.emplace_back(qm::spin::half::get_spinor<Eigen::Matrix<Cplx, Eigen::Dynamic, 1>>(axus, -1));
     }
     bool        past_center = false;
     std::string label       = "A";
@@ -298,7 +293,7 @@ void tools::finite::mps::init::set_random_entangled_state_on_axis_using_eigenspi
     auto       axus            = qm::spin::half::get_axis_unsigned(config.axis);
     auto       sign            = qm::spin::half::get_sign(config.axis);
     tools::log->info("Setting random entangled state on axis {} using eigenspinors of the pauli matrix σ{}: bond dims {}", config.axis, axus, bond_dimensions);
-    if(config.type == StateInitType::REAL and axus == "y") throw std::runtime_error("StateInitType REAL incompatible with state in axis [y] which impliex CPLX");
+    if(config.domain == ScalarDomain::REAL and axus == "y") throw std::runtime_error("A y-axis spinor requires state::init::initial_domain = CPLX");
     bool        past_center = false;
     std::string label       = "A";
     using MatrixType        = Eigen::Matrix<Scalar, Eigen::Dynamic, Eigen::Dynamic>;
@@ -309,7 +304,7 @@ void tools::finite::mps::init::set_random_entangled_state_on_axis_using_eigenspi
         auto                     chiR = bond_dimensions[mps.get_position() + 1];
         auto                     rows = past_center ? chiL : chiL * spin_dim;
         auto                     cols = past_center ? chiR * spin_dim : chiR;
-        Eigen::Tensor<Scalar, 1> L    = tenx::TensorCast(Eigen::VectorXd::Ones(chiL).normalized()).template cast<Scalar>();
+        Eigen::Tensor<Scalar, 1> L    = tenx::TensorCast(Eigen::Matrix<Real, Eigen::Dynamic, 1>::Ones(chiL).normalized()).template cast<Scalar>();
         Eigen::Tensor<Scalar, 3> G(spin_dim, chiL, chiR);
         Eigen::Map<MatrixType>   G_mat(G.data(), rows, cols);
         // Here we construct the set of spinors for each site using randomly selected eigenspinors
@@ -319,7 +314,7 @@ void tools::finite::mps::init::set_random_entangled_state_on_axis_using_eigenspi
         for(long col = 0; col < chiR; col++) {
             for(long row = 0; row < chiL; row++) {
                 auto rnd_sign                              = 2 * rnd::uniform_integer_01() - 1;
-                auto spinor                                = qm::spin::half::tensor::get_spinor(axus, rnd_sign);
+                auto spinor                                = qm::spin::half::get_spinor<Eigen::Tensor<Cplx, 1>>(axus, rnd_sign);
                 offset3                                    = {0, row, col};
                 G.slice(offset3, extent3).reshape(extent1) = tenx::asScalarType<Scalar>(spinor);
             }
@@ -361,7 +356,7 @@ void tools::finite::mps::init::set_random_entangled_state_on_axis_using_eigenspi
                 VectorType               pauli_axus_times_old_spinor = pauli_matrix * old_spinor_vector;
                 Scalar                   old_spinor_expval           = old_spinor_vector.dot(pauli_axus_times_old_spinor);
                 int                      old_spinor_sign             = std::real(old_spinor_expval) > 0 ? 1 : -1;
-                auto                     new_spinor_vector           = qm::spin::half::tensor::get_spinor(axus, -old_spinor_sign);
+                auto                     new_spinor_vector           = qm::spin::half::get_spinor<Eigen::Tensor<Cplx, 1>>(axus, -old_spinor_sign);
                 G.slice(offset3, extent3).reshape(extent1)           = tenx::asScalarType<Scalar>(new_spinor_vector);
             }
         }
@@ -376,11 +371,14 @@ void tools::finite::mps::init::set_random_entangled_state_on_axis_using_eigenspi
 
 template<typename Scalar>
 void tools::finite::mps::init::randomize_given_state(StateFinite<Scalar> &state, const StateInitConfig &config) {
-    using namespace qm::spin::half::matrix;
-    switch(config.type) {
-        case StateInitType::REAL: tools::finite::mps::apply_random_paulis(state, std::vector<Eigen::MatrixXcd>{id, 1.0 / std::sqrt(2.0) * (sx + sz)}); break;
-        case StateInitType::CPLX:
-            tools::finite::mps::apply_random_paulis(state, std::vector<Eigen::MatrixXcd>{id, 1.0 / std::sqrt(3.0) * (sx + sy + sz)});
-            break;
+    using Matrix = Eigen::Matrix<Cplx, Eigen::Dynamic, Eigen::Dynamic>;
+    const auto id = qm::spin::half::get_id<Matrix>();
+    const auto sx = qm::spin::half::get_sx<Matrix>();
+    const auto sz = qm::spin::half::get_sz<Matrix>();
+    Matrix pauli;
+    switch(config.domain) {
+        case ScalarDomain::REAL: pauli = (sx + sz) / std::sqrt(Real{2}); break;
+        case ScalarDomain::CPLX: pauli = (sx + qm::spin::half::get_sy<Matrix>() + sz) / std::sqrt(Real{3}); break;
     }
+    tools::finite::mps::apply_random_paulis(state, std::vector<Matrix>{id, pauli});
 }

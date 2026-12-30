@@ -10,7 +10,7 @@ add_source_target(xdmrg++-tools-finite-mps-add
         INST_TEMPLATE_FILES
         add/add.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -23,7 +23,7 @@ add_source_target(xdmrg++-tools-finite-mps-gates
         INST_TEMPLATE_FILES
         gates/gates.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -49,7 +49,7 @@ add_source_target(xdmrg++-tools-finite-mps-init-entangled-state
         INST_TEMPLATE_FILES
         init_entangled_state/init_entangled_state.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -66,7 +66,7 @@ add_source_target(xdmrg++-tools-finite-mps-init-product-state
         INST_TEMPLATE_FILES
         init_product_state/init_product_state.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -82,7 +82,7 @@ add_source_target(xdmrg++-tools-finite-mps-merge
         INST_TEMPLATE_FILES
         merge/merge.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -101,7 +101,7 @@ add_source_target(xdmrg++-tools-finite-mps-move
         INST_TEMPLATE_FILES
         move/move.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -116,7 +116,7 @@ add_source_target(xdmrg++-tools-finite-mps-normalize
         INST_TEMPLATE_FILES
         normalize/normalize.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -132,7 +132,7 @@ add_source_target(xdmrg++-tools-finite-mps-to-tensor
         INST_TEMPLATE_FILES
         to_tensor/to_tensor.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES

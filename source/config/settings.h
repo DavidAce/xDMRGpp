@@ -2,7 +2,9 @@
 
 #include "debug.h"
 #include "enums.h"
+#include "math/precision.h"
 #include "tid/enums.h"
+#include <limits>
 #include <string>
 #include <thread>
 #include <vector>
@@ -58,7 +60,7 @@ namespace settings {
     /*!  \namespace settings::input Settings for initialization */
     namespace input{
         inline long        seed                                 = 1;                           /*!< Main seed for the random number generator. */
-        inline std::string config_filename                      = "input/default.cfg";         /*!< Default config filename. Can either be a .cfg file or a .h5 file with a config stored as a string in /common/config_file_contents */
+        inline std::string config_filename                      = "input/default_finite.cfg";         /*!< Default config filename. Can either be a .cfg file or a .h5 file with a config stored as a string in /common/config_file_contents */
         inline std::string config_file_contents;                                               /*!< Copy of the loaded config file, stored for internal use and HDF5 output */
     }
 
@@ -233,7 +235,7 @@ namespace settings {
         namespace init {
             inline bool          use_eigenspinors = false;                             /*!< Use random Pauli-matrix eigenvectors when initializing each MPS site along x, y or z */
             inline std::string   initial_axis     = "+z";                              /*!< Axis used to build the initial state. Choose {none, +/-x, +/-y, +/-z} */
-            inline StateInitType initial_type     = StateInitType::REAL;               /*!< Whether the initial-state amplitudes are real or complex */
+            inline ScalarDomain initial_domain   = ScalarDomain::REAL;               /*!< Whether the initial-state amplitudes are real or complex */
             inline StateInit     initial_state    = StateInit::PRODUCT_STATE_NEEL;     /*!< Initialization mode for the starting state */
             inline std::string   initial_pattern  = {};                                /*!< Product-state pattern supplied by the user or generated internally, and stored for reuse/resume */
         }
@@ -288,7 +290,7 @@ namespace settings {
     /*! \namespace settings::solvers Settings for local eigensolver and SVD backends */
     namespace solvers {
         namespace eig {
-            inline EigsLibrary eigslib                = EigsLibrary::EIGSMPO; /*!< Backend library used for iterative few-eigenpair solvers */
+            inline EigsLibrary eigslib                = EigsLibrary::GRIT;    /*!< Backend library used for iterative few-eigenpair solvers */
             inline long       max_size               = 4096;                /*!< Maximum problem size before switching from eig to eigs */
             inline long       max_size_shift_invert  = 4096;                /*!< Maximum problem size allowed for shift-invert of the local effective Hamiltonian matrix */
             inline size_t     iter_min               = 1000;                /*!< Minimum number of iterations for the eigenvalue solver */
@@ -319,11 +321,27 @@ namespace settings {
         }
     }
 
-    /*! \namespace settings::precision Settings for scalar types and floating-point tolerances shared across the codebase */
-    namespace precision {
-        inline ScalarType algoScalar     = ScalarType::FP64; /*!< Scalar type for tensor storage (state, model, edges) */
-        inline ScalarType optScalar      = ScalarType::FP64; /*!< Scalar type for local computations (eig, eigs, svd) */
-        inline long       max_norm_slack = 1000l;            /*!< Permit norm errors within a tolerance = machine_epsilon * slack */
+    /*! \namespace settings::numeric Settings for scalar domains and floating-point tolerances shared across the codebase */
+    namespace numeric {
+        inline ScalarDomain tensor_domain  = ScalarDomain::REAL; /*!< REAL or CPLX at the build's nominal precision */
+        inline long         max_norm_slack = 1000l;              /*!< Permit MPS norm errors within machine epsilon times slack. */
+        inline long         max_gate_slack = 64l;                /*!< Base gate unitarity tolerance in units of machine epsilon. */
+        inline long         max_imag_slack = 32l;                /*!< Relative tolerance in units of machine epsilon for state and environment imaginary components. */
+
+        template<typename RealScalar>
+        [[nodiscard]] RealScalar norm_tolerance() noexcept {
+            return std::numeric_limits<RealScalar>::epsilon() * static_cast<RealScalar>(max_norm_slack);
+        }
+
+        template<typename RealScalar>
+        [[nodiscard]] RealScalar gate_tolerance() noexcept {
+            return std::numeric_limits<RealScalar>::epsilon() * static_cast<RealScalar>(max_gate_slack);
+        }
+
+        template<typename RealScalar>
+        [[nodiscard]] RealScalar imag_tolerance() noexcept {
+            return std::numeric_limits<RealScalar>::epsilon() * static_cast<RealScalar>(max_imag_slack);
+        }
     }
 
     /*! \namespace settings::model Settings for MPO construction and Hamiltonian representation */
@@ -472,7 +490,9 @@ namespace settings {
             inline long eig_size = 4096l;                                          /*!< Largest reduced-density-matrix size to diagonalize exactly */
             inline long bond_lim = 2048l;                                          /*!< Bond-dimension limit used during swap-based evaluations */
             inline auto trnc_lim = 1e-8;                                           /*!< Truncation-error limit used during swap-based evaluations */
-            inline auto precision = Precision::DOUBLE;                             /*!< Internal floating-point precision for this dataset calculation */
+            inline auto precision = DMRG_NOMINAL_PRECISION == 32 ? Precision::SINGLE :
+                                    DMRG_NOMINAL_PRECISION == 64 ? Precision::DOUBLE :
+                                    DMRG_NOMINAL_PRECISION == 80 ? Precision::EXTENDED : Precision::QUADRUPLE;                             /*!< Internal floating-point precision for this dataset calculation */
             inline double cache_max_gbts = 2.0;                                    /*!< Maximum cache size in GB for temporary MPS/transfer-matrix objects used during subsystem-entanglement and information-lattice calculations */
         }
         namespace dataset::information_lattice{

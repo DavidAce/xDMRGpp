@@ -370,7 +370,7 @@ std::tuple<std::vector<Eigen::Tensor<Scalar, 4>>, Eigen::Tensor<Scalar, 3>, Eige
 
 template<typename Scalar>
 std::tuple<std::vector<Eigen::Tensor<Scalar, 4>>, Eigen::Tensor<Scalar, 3>, Eigen::Tensor<Scalar, 3>>
-    qm::mpo::sum_of_pauli_mpo(const std::vector<Eigen::MatrixXcd> &paulimatrices, size_t sites, RandomizerMode mode) {
+    qm::mpo::sum_of_pauli_mpo(const std::vector<Eigen::Matrix<Cplx, Eigen::Dynamic, Eigen::Dynamic>> &paulimatrices, size_t sites, RandomizerMode mode) {
     if constexpr(!sfinae::is_std_complex_v<Scalar>) {
         for(auto &paulimatrix : paulimatrices)
             if(!tenx::isReal(paulimatrix)) throw except::logic_error("Scalar is real, so all pauli matrices must be real");

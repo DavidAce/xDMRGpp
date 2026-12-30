@@ -106,14 +106,12 @@ namespace tools::common::contraction {
                                const x2::Tensor<Scalar, 3>    &envR);
 
     template<typename Scalar>
-    requires(sfinae::is_any_v<typename Eigen::NumTraits<Scalar>::Real, fp32, fp64, fp128>)
     void matrix_vector_product(Eigen::Tensor<Scalar, 3>       &res,  //
                                const Eigen::Tensor<Scalar, 3> &mps,  //
                                const Eigen::Tensor<Scalar, 4> &mpo,  //
                                const EnvEne<Scalar>           &envL, //
                                const EnvEne<Scalar>           &envR);
     template<typename Scalar>
-    requires(sfinae::is_any_v<typename Eigen::NumTraits<Scalar>::Real, fp32, fp64, fp128>)
     void matrix_vector_product(Eigen::Tensor<Scalar, 3>       &res,  //
                                const Eigen::Tensor<Scalar, 3> &mps,  //
                                const Eigen::Tensor<Scalar, 4> &mpo,  //

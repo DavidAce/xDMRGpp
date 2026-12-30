@@ -180,7 +180,7 @@ namespace x2 {
 
         template<typename T>
         decltype(auto) cast() const {
-            static_assert(std::is_floating_point_v<RealScalar> || std::is_same_v<RealScalar, fp128>);
+            static_assert(std::is_floating_point_v<RealScalar> || sfinae::is_quadruple_prec_v<RealScalar>);
             if constexpr(std::is_same_v<Scalar, T>) {
                 return (*this); // returns const Tensor<Scalar,rank>&
             } else {

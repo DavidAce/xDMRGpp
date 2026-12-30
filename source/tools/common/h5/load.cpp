@@ -2,7 +2,7 @@
 #include "config/enums/AlgorithmType.h"
 #include "config/enums/OptRitz.h"
 #include "config/enums/StateInit.h"
-#include "config/enums/StateInitType.h"
+#include "config/enums/ScalarDomain.h"
 #include "config/enums/StorageEvent.h"
 #include "config/settings.h"
 #include "debug/exceptions.h"
@@ -163,10 +163,10 @@ namespace tools::common::h5 {
         } else {
             throw except::load_error("Could not load pattern: dset or attribute [initial_pattern] does not exist in: [{}]", state_prefix);
         }
-        if(h5file.attribute(state_prefix, "initial_type").exists()) {
-            auto initial_type = h5file.attribute(state_prefix, "initial_type").read<std::string>();
-            if(initial_type != enum2sv(settings::state::init::initial_type)) {
-                throw except::load_error("Mismatching initial_type: file {} != config {}", initial_type, enum2sv(settings::state::init::initial_type));
+        if(h5file.attribute(state_prefix, "initial_domain").exists()) {
+            auto initial_domain = h5file.attribute(state_prefix, "initial_domain").read<std::string>();
+            if(initial_domain != enum2sv(settings::state::init::initial_domain)) {
+                throw except::load_error("Mismatching initial_domain: file {} != config {}", initial_domain, enum2sv(settings::state::init::initial_domain));
             }
         }
         if(h5file.attribute(state_prefix, "initial_axis").exists()) {

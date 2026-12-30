@@ -19,9 +19,9 @@ add_source_target(xdmrg++-tools-common-split
         split/split.pair.inst.cpp.in
         INST_PAIR_DIAGONAL
         INST_PAIR_OUTER_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         INST_PAIR_INNER_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
 
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags

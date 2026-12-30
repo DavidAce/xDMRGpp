@@ -2,7 +2,9 @@
 
 #include "algorithms/AlgorithmBase.h"
 #include "config/enums/CopyPolicy.h"
+#include "config/enums/OptType.h"
 #include "config/enums/StorageEvent.h"
+#include "math/float.h"
 #include "math/svd/config.h"
 #include "measure/MeasurementsOverride.h"
 #include "measure/MeasurementsStateFinite.h"
@@ -22,7 +24,7 @@ enum class OptRitz;
 enum class OptSolver;
 enum class ResetReason;
 enum class StateInit;
-enum class StateInitType;
+enum class ScalarDomain;
 enum class UpdatePolicy;
 template<typename Scalar>
 class StateFinite;
@@ -41,6 +43,18 @@ class AlgorithmFinite : public AlgorithmBase {
     protected:
     using OptMeta    = tools::finite::opt::OptMeta;
     using RealScalar = decltype(std::real(std::declval<Scalar>()));
+
+    static constexpr OptType opt_type = [] {
+        if constexpr(std::is_same_v<Scalar, fp32>) return OptType::FP32;
+        if constexpr(std::is_same_v<Scalar, cx32>) return OptType::CX32;
+        if constexpr(std::is_same_v<Scalar, fp64>) return OptType::FP64;
+        if constexpr(std::is_same_v<Scalar, cx64>) return OptType::CX64;
+        if constexpr(std::is_same_v<Scalar, fp80>) return OptType::FP80;
+        if constexpr(std::is_same_v<Scalar, cx80>) return OptType::CX80;
+        if constexpr(sfinae::is_fp128_v<Scalar>) return OptType::FP128;
+        if constexpr(sfinae::is_cx128_v<Scalar>) return OptType::CX128;
+        throw std::logic_error("Unsupported finite optimizer scalar type");
+    }();
 
     RealScalar H_norm_estimate = 1;
 
@@ -105,7 +119,7 @@ class AlgorithmFinite : public AlgorithmBase {
     void                  run_postprocessing() override;
     [[nodiscard]] OptMeta get_opt_meta();
     void                  clear_convergence_status() override;
-    void                  initialize_state(ResetReason reason, StateInit state_init, std::optional<StateInitType> state_type = std::nullopt,
+    void                  initialize_state(ResetReason reason, StateInit state_init, std::optional<ScalarDomain> initial_domain = std::nullopt,
                                            std::optional<std::string> axis = std::nullopt, std::optional<bool> use_eigenspinors = std::nullopt,
                                            std::optional<std::string> pattern = std::nullopt, std::optional<long> bond_lim = std::nullopt,
                                            std::optional<double> trnc_lim = std::nullopt);

@@ -3,7 +3,7 @@
 #include "config/enums/GateMove.h"
 #include "config/enums/NormPolicy.h"
 #include "config/enums/StateInit.h"
-#include "config/enums/StateInitType.h"
+#include "config/enums/ScalarDomain.h"
 #include "math/float.h"
 #include "math/svd/config.h"
 #include <complex>
@@ -39,7 +39,7 @@ namespace tools::finite::mps {
     template<typename Scalar> using RealScalar = decltype(std::real(std::declval<Scalar>()));
 
     struct StateInitConfig {
-        StateInitType    type;
+        ScalarDomain     domain;
         std::string_view axis;
         bool             use_eigenspinors;
         long             bond_lim;
@@ -62,7 +62,7 @@ namespace tools::finite::mps {
     template<typename Scalar>  void initialize_state                     (StateFinite<Scalar>& state, StateInit state_type, const StateInitConfig & config);
     template<typename Scalar>  StateFinite<Scalar> add_states            (const StateFinite<Scalar>& stateA, const StateFinite<Scalar>& stateB);
 
-    template<typename Scalar>  void apply_random_paulis                  (StateFinite<Scalar>& state, const std::vector<Eigen::MatrixXcd> & paulimatrices);
+    template<typename Scalar>  void apply_random_paulis                  (StateFinite<Scalar>& state, const std::vector<Eigen::Matrix<Cplx, Eigen::Dynamic, Eigen::Dynamic>> & paulimatrices);
     template<typename Scalar>  void apply_random_paulis                  (StateFinite<Scalar>& state, const std::vector<std::string> & paulistrings);
     template<typename Scalar>  void truncate_all_sites                   (StateFinite<Scalar>& state, std::optional<svd::config> svd_cfg = std::nullopt);
     template<typename Scalar>  void truncate_active_sites                (StateFinite<Scalar>& state, std::optional<svd::config> svd_cfg = std::nullopt);

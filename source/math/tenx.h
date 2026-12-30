@@ -243,7 +243,12 @@ namespace tenx {
         for(long col = 0; col < tensor.dimension(1); ++col) {
             for(long row = 0; row < tensor.dimension(0); ++row) {
                 if(col == row) continue;
-                if(abs(tensor(row, col)) > threshold) return false;
+                const auto &entry = tensor(row, col);
+                if(threshold == 0) {
+                    if(entry != Scalar{}) return false;
+                } else if(abs(entry) > threshold) {
+                    return false;
+                }
             }
         }
         return true;
@@ -751,7 +756,7 @@ namespace tenx {
     requires tenx::sfinae::is_eigen_tensor_v<std::remove_cvref_t<T>>
     [[nodiscard]] decltype(auto) asScalarType(T &&tensor) {
         using RealScalar = Eigen::NumTraits<Scalar>::Real;
-        static_assert(std::is_floating_point_v<RealScalar> or std::is_same_v<RealScalar, fp128>);
+        static_assert(std::is_floating_point_v<RealScalar> or ::sfinae::is_quadruple_prec_v<RealScalar>);
         using EigenType = std::remove_cvref_t<decltype(tensor)>;
         using OldScalar = typename EigenType::Scalar;
         if constexpr(std::is_same_v<OldScalar, Scalar>) {
@@ -778,7 +783,7 @@ namespace tenx {
     template<typename Scalar, typename T>
     requires tenx::sfinae::is_eigen_matrix_v<std::remove_cvref_t<T>>
     [[nodiscard]] decltype(auto) asScalarType(T &&obj) {
-        static_assert(sfinae::is_any_v<Scalar, fp32, fp64, fp80, fp128, cx32, cx64, cx80, cx128>);
+        static_assert(std::is_floating_point_v<::sfinae::Real<Scalar>>);
         using EigenType = std::remove_cvref_t<decltype(obj)>;
         using OldScalar = typename EigenType::Scalar;
         if constexpr(std::is_same_v<OldScalar, Scalar>) {
@@ -799,7 +804,7 @@ namespace tenx {
     template<typename Scalar, typename T>
     requires tenx::sfinae::is_eigen_array_v<std::remove_cvref_t<T>>
     [[nodiscard]] decltype(auto) asScalarType(T &&obj) {
-        static_assert(sfinae::is_any_v<Scalar, fp32, fp64, fp80, fp128, cx32, cx64, cx80, cx128>);
+        static_assert(std::is_floating_point_v<::sfinae::Real<Scalar>>);
         using EigenType = std::remove_cvref_t<decltype(obj)>;
         using OldScalar = typename EigenType::Scalar;
         if constexpr(std::is_same_v<OldScalar, Scalar>) {

@@ -1,13 +1,12 @@
 #include "spin.impl.h"
 
 using Scalar = @SCALAR@;
-using Real   = tools::finite::measure::RealScalar<Scalar>;
-using Cplx   = std::complex<Real>;
+using CplxScalar   = std::complex<RealScalar<Scalar>>;
 
 /* clang-format off */
 template std::array<tools::finite::measure::RealScalar<Scalar>, 3> tools::finite::measure::spin_components(const StateFinite<Scalar> &state);
-template tools::finite::measure::RealScalar<Scalar> tools::finite::measure::spin_component<Real>(const StateFinite<Scalar> &state, const Eigen::Matrix2cd &paulimatrix);
-template tools::finite::measure::RealScalar<Scalar> tools::finite::measure::spin_component<Cplx>(const StateFinite<Scalar> &state, const Eigen::Matrix2cd &paulimatrix);
+template tools::finite::measure::RealScalar<Scalar> tools::finite::measure::spin_component<RealScalar<Scalar>>(const StateFinite<Scalar> &state, const Eigen::Matrix2cd &paulimatrix);
+template tools::finite::measure::RealScalar<Scalar> tools::finite::measure::spin_component<CplxScalar>(const StateFinite<Scalar> &state, const Eigen::Matrix2cd &paulimatrix);
 template tools::finite::measure::RealScalar<Scalar> tools::finite::measure::spin_component(const StateFinite<Scalar> &state, std::string_view axis);
 template tools::finite::measure::RealScalar<Scalar> tools::finite::measure::spin_alignment(const StateFinite<Scalar> &state, std::string_view axis);
 template int tools::finite::measure::spin_sign(const StateFinite<Scalar> &state, std::string_view axis);

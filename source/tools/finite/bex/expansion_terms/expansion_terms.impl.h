@@ -220,8 +220,7 @@ std::pair<Eigen::Tensor<T, 3>, Eigen::Tensor<T, 3>>
     auto M_P_matrix = tenx::MatrixMap(M_P, M_P.dimension(0) * M_P.dimension(1), M_P.dimension(2));
 
     assert_allfinite(M_P_matrix);
-    auto slack = safe_cast<RealScalar>(settings::precision::max_norm_slack);
-    assert_orthonormal<2>(M_P, std::numeric_limits<RealScalar>::epsilon() * maxPnorm * slack);
+    assert_orthonormal<2>(M_P, settings::numeric::norm_tolerance<RealScalar>() * maxPnorm);
 
     return {M_P, N_0};
 }

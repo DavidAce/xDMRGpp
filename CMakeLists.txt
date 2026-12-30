@@ -15,12 +15,7 @@ include(cmake/Deprecation.cmake) # Warn if user passes deprecated settings
 list(INSERT CMAKE_MODULE_PATH 0 ${PROJECT_SOURCE_DIR}/cmake/modules)
 
 # Set options for this build
-option(DMRG_USE_QUADMATH            "Use __float128 from quadmath.h for fLBIT time evolution"           FALSE)
-option(DMRG_USE_FLOAT128            "Use std::float128_t for fLBIT time evolution"                      FALSE)
-option(DMRG_ENABLE_32BIT            "Build explicit instantiations for fp32/cx32"                       ON)
-option(DMRG_ENABLE_64BIT            "Build explicit instantiations for fp64/cx64"                       ON)
-option(DMRG_ENABLE_80BIT            "Build explicit instantiations for fp80/cx80"                       OFF)
-option(DMRG_ENABLE_128BIT           "Build explicit instantiations for true fp128/cx128"                OFF)
+include(cmake/Precision.cmake)
 option(DMRG_ENABLE_TBLIS            "Use TBLIS for faster tensor contractions (FP64) instead of Eigen3" FALSE)
 option(DMRG_ENABLE_CUTENSOR         "Use cuTENSOR for selected tensor contractions on CUDA GPUs"       FALSE)
 option(DMRG_ENABLE_TESTS            "Enable unit testing with ctest"                                    FALSE)
@@ -62,7 +57,8 @@ include(cmake/PrintBuildInfo.cmake)
 ###  Add targets to collect common settings
 add_library(xdmrg++-flags INTERFACE)
 add_library(xdmrg++-deps INTERFACE)
-target_include_directories(xdmrg++-flags INTERFACE source)
+configure_file(cmake/precision.h.in generated/math/precision.h @ONLY)
+target_include_directories(xdmrg++-flags INTERFACE source "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 ###  Apply compiler flags
 include(cmake/CompilerFlags.cmake)
@@ -75,16 +71,12 @@ include(cmake/CompilerFlags.cmake)
 include(cmake/environment.cmake)
 
 
-if(DMRG_USE_FLOAT128)
-    include(CheckIncludeFileCXX)
-    check_include_file_cxx(stdfloat DMRG_HAS_STDFLOAT)
-    if(NOT DMRG_HAS_STDFLOAT)
-        message(FATAL_ERROR "Could not find header <stdfloat>")
-    endif()
-endif()
-
 ### Create the main executable
 add_executable(xDMRG++)
+if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_CURRENT_BINARY_DIR)
+    configure_file(input/default_finite.cfg input/default_finite.cfg COPYONLY)
+    configure_file(input/default_infinite.cfg input/default_infinite.cfg COPYONLY)
+endif()
 
 ### Link precompiled headers. Requires DMRG_ENABLE_PCH=ON
 target_link_precompiled_headers(xDMRG++)
@@ -139,6 +131,14 @@ if(CMAKE_GENERATOR MATCHES Ninja)
     if(Python3_FOUND)
         add_custom_command(
                 TARGET xDMRG++ POST_BUILD
+                COMMAND ${CMAKE_MAKE_PROGRAM} -C ${CMAKE_BINARY_DIR} -t recompact
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/ninjatracing --showall ${CMAKE_BINARY_DIR}/.ninja_log > ${CMAKE_BINARY_DIR}/.ninja_trace.json
+                BYPRODUCTS ${CMAKE_BINARY_DIR}/.ninja_trace.json
+                WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+                COMMENT "Generating ninja build statistics"
+        )
+    endif()
+endif()
 
 if(CMAKE_EXPORT_COMPILE_COMMANDS)
     file(CREATE_LINK
@@ -147,11 +147,4 @@ if(CMAKE_EXPORT_COMPILE_COMMANDS)
             SYMBOLIC
             RESULT _result
     )
-endif()                COMMAND ${CMAKE_MAKE_PROGRAM} -C ${CMAKE_BINARY_DIR} -t recompact
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/ninjatracing --showall ${CMAKE_BINARY_DIR}/.ninja_log > ${CMAKE_BINARY_DIR}/.ninja_trace.json
-                BYPRODUCTS ${CMAKE_BINARY_DIR}/.ninja_trace.json
-                WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
-                COMMENT "Generating ninja build statistics"
-        )
-    endif()
 endif()

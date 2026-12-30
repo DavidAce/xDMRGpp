@@ -118,9 +118,9 @@ LBit<Scalar>::TableMap LBit<Scalar>::get_parameters() const {
 template<typename Scalar>
 std::any LBit<Scalar>::get_parameter(std::string_view name) const {
     /* clang-format off */
-    if     (name == "J1_rand")       return h5tb.param.J1_rand.to_floating_point<fp128>();
-    else if(name == "J2_rand")       return h5tb.param.J2_rand.to_floating_point<fp128>();
-    else if(name == "J3_rand")       return h5tb.param.J3_rand.to_floating_point<fp128>();
+    if     (name == "J1_rand")       return h5tb.param.J1_rand.to_floating_point<RealHi>();
+    else if(name == "J2_rand")       return h5tb.param.J2_rand.to_floating_point<RealHi>();
+    else if(name == "J3_rand")       return h5tb.param.J3_rand.to_floating_point<RealHi>();
     else if(name == "J1_wdth")       return h5tb.param.J1_wdth;
     else if(name == "J2_wdth")       return h5tb.param.J2_wdth;
     else if(name == "J3_wdth")       return h5tb.param.J3_wdth;
@@ -151,7 +151,7 @@ void LBit<Scalar>::set_parameter(const std::string_view name, std::any value) {
         /* clang-format on */
         throw except::logic_error("Invalid parameter name for the LBit model: {}", name);
     build_mpo();
-    build_mpo_q();
+    build_mpo_hi();
     build_mpo_squared();
 }
 
@@ -242,26 +242,26 @@ void LBit<Scalar>::set_parameter(const std::string_view name, std::any value) {
 
   */
 template<typename Scalar>
-Eigen::Tensor<typename LBit<Scalar>::QuadScalar, 4> LBit<Scalar>::get_mpo_q(Scalar energy_shift_per_site, std::optional<std::vector<size_t>> nbody,
+Eigen::Tensor<typename LBit<Scalar>::ScalarHi, 4> LBit<Scalar>::get_mpo_hi(Scalar energy_shift_per_site, std::optional<std::vector<size_t>> nbody,
                                                                             std::optional<std::vector<size_t>> skip) const {
     tools::log->debug("mpo({}): building lbit mpo", get_position());
     if(not all_mpo_parameters_have_been_set)
         throw except::runtime_error("mpo({}): can't build mpo: full lattice parameters haven't been set yet.", get_position());
 
     //    Eigen::Tensor<cx64, 2> n = tenx::TensorCast(0.5 * (id + sz));
-    auto Z   = tenx::asScalarType<QuadScalar>(qm::spin::half::tensor::sz);
-    auto I   = tenx::asScalarType<QuadScalar>(qm::spin::half::tensor::id);
+    auto Z   = tenx::asScalarType<ScalarHi>(qm::spin::half::tensor::sz);
+    auto I   = tenx::asScalarType<ScalarHi>(qm::spin::half::tensor::id);
     auto Rul = settings::model::model_size - 1; // Range unsigned long (with "full range": R = L-1)
     long R   = safe_cast<long>(Rul);            // Range
     long F   = R + 2l;                          // Last index of mpo
 
-    auto eshift = QuadScalar{0};
+    auto eshift = ScalarHi{0};
     if constexpr(sfinae::is_std_complex_v<Scalar>)
-        eshift = QuadScalar(std::real(energy_shift_per_site), std::imag(energy_shift_per_site));
+        eshift = ScalarHi(std::real(energy_shift_per_site), std::imag(energy_shift_per_site));
     else
-        eshift = QuadScalar(energy_shift_per_site);
+        eshift = ScalarHi(energy_shift_per_site);
 
-    Eigen::Tensor<QuadScalar, 4> mpo_build_t;
+    Eigen::Tensor<ScalarHi, 4> mpo_build_t;
     mpo_build_t.resize(F + 1, F + 1, h5tb.param.spin_dim, h5tb.param.spin_dim);
     mpo_build_t.setZero();
 
@@ -273,13 +273,13 @@ Eigen::Tensor<typename LBit<Scalar>::QuadScalar, 4> LBit<Scalar>::get_mpo_q(Scal
         for(const auto &i : num::range<long>(2, R + 1)) { mpo_build_t.slice(tenx::array4{i, i - 1, 0, 0}, extent4).reshape(extent2) = I; }
 
     mpo_build_t.slice(tenx::array4{F - 1, 1, 0, 0}, extent4).reshape(extent2) = Z;
-    mpo_build_t.slice(tenx::array4{F, 0, 0, 0}, extent4).reshape(extent2)     = h5tb.param.J1_rand.to_floating_point<fp128>() * Z - eshift * I;
+    mpo_build_t.slice(tenx::array4{F, 0, 0, 0}, extent4).reshape(extent2)     = h5tb.param.J1_rand.to_floating_point<RealHi>() * Z - eshift * I;
 
     if(R >= 1)
         for(const auto &i : num::range<long>(1, h5tb.param.J2_rand.size())) {
-            mpo_build_t.slice(tenx::array4{F, i, 0, 0}, extent4).reshape(extent2) = h5tb.param.J2_rand.at(safe_cast<size_t>(i)).to_floating_point<fp128>() * Z;
+            mpo_build_t.slice(tenx::array4{F, i, 0, 0}, extent4).reshape(extent2) = h5tb.param.J2_rand.at(safe_cast<size_t>(i)).to_floating_point<RealHi>() * Z;
         }
-    mpo_build_t.slice(tenx::array4{F, F - 1, 0, 0}, extent4).reshape(extent2) = h5tb.param.J3_rand.to_floating_point<fp128>() * Z;
+    mpo_build_t.slice(tenx::array4{F, F - 1, 0, 0}, extent4).reshape(extent2) = h5tb.param.J3_rand.to_floating_point<RealHi>() * Z;
 
     if(tenx::hasNaN(mpo_build_t)) {
         print_parameter_names();
@@ -295,31 +295,31 @@ Eigen::Tensor<typename LBit<Scalar>::QuadScalar, 4> LBit<Scalar>::get_mpo_q(Scal
     // Meanwhile, skip is a list of mpo positions that we should ignore. This lets us disable interactions with certain sites.
     // For instance if skip == {2}, then interaction terms such as J[0,2], J[1,2] and J[2,3] are set to zero.
 
-    //    if(nbody.value() == std::vector<size_t>{1, 2, 3}) return MPO_q();    // Everything is turned on
+    //    if(nbody.value() == std::vector<size_t>{1, 2, 3}) return MPO_hi();    // Everything is turned on
     size_t pos                        = get_position();
     auto   J2_range                   = num::range<size_t>(1, R + 1); // +1 so that R itself is included
-    auto   J1_on                      = static_cast<fp128>(0.0);
-    auto   J2_on                      = static_cast<fp128>(0.0);
-    auto   J3_on                      = static_cast<fp128>(0.0);
+    auto   J1_on                      = static_cast<RealHi>(0.0);
+    auto   J2_on                      = static_cast<RealHi>(0.0);
+    auto   J3_on                      = static_cast<RealHi>(0.0);
     bool   adjust_for_double_counting = false;
     // Toggle on requested nbody terms
     for(const auto &n : nbody.value()) {
         if(n == 0) adjust_for_double_counting = true;
-        if(n == 1) J1_on = static_cast<fp128>(1.0);
-        if(n == 2) J2_on = static_cast<fp128>(1.0);
-        if(n == 3) J3_on = static_cast<fp128>(1.0);
+        if(n == 1) J1_on = static_cast<RealHi>(1.0);
+        if(n == 2) J2_on = static_cast<RealHi>(1.0);
+        if(n == 3) J3_on = static_cast<RealHi>(1.0);
     }
 
     // Decide whether to skip interactions. All the J2 values are taken later
-    auto J1_rand = h5tb.param.J1_rand.to_floating_point<fp128>();
-    auto J2_rand = h5tb.param.J2_rand.to_floating_point<fp128>();
-    auto J3_rand = h5tb.param.J3_rand.to_floating_point<fp128>();
+    auto J1_rand = h5tb.param.J1_rand.to_floating_point<RealHi>();
+    auto J2_rand = h5tb.param.J2_rand.to_floating_point<RealHi>();
+    auto J3_rand = h5tb.param.J3_rand.to_floating_point<RealHi>();
     if(skip and not skip->empty()) {
         auto skip_this_pos = std::find(skip->begin(), skip->end(), get_position()) != skip->end();
         if(skip_this_pos) {
             // This site is skipped. No interactions should be contributed from here. Set all interactions to zero
-            J1_rand = static_cast<fp128>(0.0);
-            J3_rand = static_cast<fp128>(0.0);
+            J1_rand = static_cast<RealHi>(0.0);
+            J3_rand = static_cast<RealHi>(0.0);
             for(auto &J2r : J2_rand) J2r = 0;
         } else {
             // This site is not skipped, but we need to make sure not to interact with ones that are.
@@ -337,7 +337,7 @@ Eigen::Tensor<typename LBit<Scalar>::QuadScalar, 4> LBit<Scalar>::get_mpo_q(Scal
     using namespace qm::spin::half;
 
     for(const auto &r : J2_range) {
-        auto J2_count = static_cast<fp128>(1.0);
+        auto J2_count = static_cast<RealHi>(1.0);
         if(r >= J2_rand.size()) break;
         if(adjust_for_double_counting) {
             // Calculate double counting compensation
@@ -366,7 +366,7 @@ Eigen::Tensor<typename LBit<Scalar>::QuadScalar, 4> LBit<Scalar>::get_mpo_q(Scal
             //      Since in this example, pos == 2, we should compute the counts for [2,3], [2,4] and [2,5] in this function.
             //      If r == 2 in this loop, we should compute [2,4]: 2, because this mpo contributes J[2,4] twice as seen above.
 
-            J2_count    = static_cast<fp128>(0.0); // For this particular r, for interaction from posL to posL+r
+            J2_count    = static_cast<RealHi>(0.0); // For this particular r, for interaction from posL to posL+r
             size_t posI = pos;                     // "i" in the interaction J(i,j)
             size_t posJ = pos + r;                 // "j" in the interaction J(i,j)
             for(size_t posL = 0; posL < settings::model::model_size - 1ul; posL++) {
@@ -374,11 +374,11 @@ Eigen::Tensor<typename LBit<Scalar>::QuadScalar, 4> LBit<Scalar>::get_mpo_q(Scal
                 // posL and posR are the left and right edges of the multisite mpo
                 size_t posR = posL + Rul;
                 if(posR >= settings::model::model_size) break;
-                if(posI >= posL and posJ <= posR) J2_count += static_cast<fp128>(1.0); // Count if the interaction is in the multisite mpo
+                if(posI >= posL and posJ <= posR) J2_count += static_cast<RealHi>(1.0); // Count if the interaction is in the multisite mpo
             }
-            J2_count = std::max(J2_count, static_cast<fp128>(1.0)); // Avoid dividing by zero!
+            J2_count = std::max(J2_count, static_cast<RealHi>(1.0)); // Avoid dividing by zero!
         }
-        if(J2_count > static_cast<fp128>(1.0)) tools::log->trace("Adjusting for double counting: J2_count {} | pos {}", f128_t(J2_count), get_position());
+        if(J2_count > static_cast<RealHi>(1.0)) tools::log->trace("Adjusting for double counting: J2_count {} | pos {}", f128_t(J2_count), get_position());
         J2_rand[r] /= J2_count;
     }
     mpo_build_t.slice(tenx::array4{F, 0, 0, 0}, extent4).reshape(extent2) = J1_on * (J1_rand * Z - eshift * I);
@@ -399,7 +399,8 @@ Eigen::Tensor<typename LBit<Scalar>::QuadScalar, 4> LBit<Scalar>::get_mpo_q(Scal
 template<typename Scalar>
 Eigen::Tensor<Scalar, 4> LBit<Scalar>::get_mpo(Scalar energy_shift_per_site, std::optional<std::vector<size_t>> nbody,
                                                [[maybe_unused]] std::optional<std::vector<size_t>> skip) const {
-    auto mpo_t = get_mpo_q(energy_shift_per_site, nbody, skip);
+    auto mpo_t = get_mpo_hi(energy_shift_per_site, nbody, skip);
+    if constexpr(std::same_as<Scalar, ScalarHi>) return mpo_t;
     if constexpr(sfinae::is_std_complex_v<Scalar>) {
         return mpo_t.unaryExpr([](auto z) { return std::complex(static_cast<RealScalar>(std::real(z)), static_cast<RealScalar>(std::imag(z))); });
     } else {
@@ -407,7 +408,7 @@ Eigen::Tensor<Scalar, 4> LBit<Scalar>::get_mpo(Scalar energy_shift_per_site, std
     }
 }
 
-// void LBit<Scalar>::build_mpo_q()
+// void LBit<Scalar>::build_mpo_hi()
 //
 // /*
 //       Builds the MPO for the l-bit Hamiltonian as a rank-4 tensor.
@@ -514,7 +515,7 @@ void LBit<Scalar>::randomize_hamiltonian() {
     // even if J2_span is shorter than the full range.
 
     using namespace settings::model::lbit;
-    auto expw  = std::vector<fp128>{}; // The exponentially decaying weights
+    auto expw  = std::vector<RealHi>{}; // The exponentially decaying weights
     auto pos_i = get_position();
     for(size_t pos_j = pos_i; pos_j < settings::model::model_size; ++pos_j) {
         if(pos_j == pos_i) {
@@ -525,11 +526,11 @@ void LBit<Scalar>::randomize_hamiltonian() {
         }
     }
     tools::log->debug("Randomizing MPO({:2}): J1=N({:.3e},{:.3e}) | J2=N({:.3e},{:.3e})exp(-r/{}) | J3=N({:.3e},{:.3e})*{:.3e}", get_position(), J1_mean,
-                      J1_wdth, J2_mean, J2_wdth, xi_Jcls, J3_mean, J3_wdth, f128_t(expw.size() > 2 ? expw[2] : static_cast<fp128>(0.0)));
-    h5tb.param.J1_rand = rnd::random<fp128>(distribution, static_cast<fp128>(J1_mean), static_cast<fp128>(J1_wdth));
-    h5tb.param.J2_rand = rnd::random<fp128>(distribution, static_cast<fp128>(J2_mean), static_cast<fp128>(J2_wdth), expw);
+                      J1_wdth, J2_mean, J2_wdth, xi_Jcls, J3_mean, J3_wdth, f128_t(expw.size() > 2 ? expw[2] : static_cast<RealHi>(0.0)));
+    h5tb.param.J1_rand = rnd::random<RealHi>(distribution, static_cast<RealHi>(J1_mean), static_cast<RealHi>(J1_wdth));
+    h5tb.param.J2_rand = rnd::random<RealHi>(distribution, static_cast<RealHi>(J2_mean), static_cast<RealHi>(J2_wdth), expw);
     h5tb.param.J3_rand =
-        rnd::random<fp128>(distribution, static_cast<fp128>(J3_mean), static_cast<fp128>(J3_wdth)) * (expw.size() > 2 ? expw[2] : static_cast<fp128>(0.0));
+        rnd::random<RealHi>(distribution, static_cast<RealHi>(J3_mean), static_cast<RealHi>(J3_wdth)) * (expw.size() > 2 ? expw[2] : static_cast<RealHi>(0.0));
 
     // Now we set J2_rand elements beyond J2_ctof to zero
     for(size_t r = 0; r < h5tb.param.J2_rand.size(); ++r) {
@@ -611,5 +612,5 @@ void LBit<Scalar>::load_hamiltonian(const h5pp::File &file, std::string_view mod
         throw except::runtime_error("distribution [{}] != LBit<Scalar>::distribution [{}]", h5tb.param.distribution, distribution);
     if(h5tb.param.J2_span != J2_span) throw except::runtime_error("J2_span {} != {} LBit<Scalar>::J2_span", h5tb.param.J2_span, J2_span);
     build_mpo();
-    build_mpo_q();
+    build_mpo_hi();
 }

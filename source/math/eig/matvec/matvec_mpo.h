@@ -61,7 +61,7 @@ class MatVecMPO {
               const Eigen::Tensor<S, 3> &envR_, /*!< The right block tensor.  */
               const Eigen::Tensor<S, 4> &mpo_   /*!< The Hamiltonian MPO's  */
     ) {
-        if constexpr(eig::sfinae::is_std_complex_v<S>) {
+        if constexpr(eig::sfinae::is_std_complex_v<S> and not eig::sfinae::is_std_complex_v<T>) {
             if(not tenx::isReal(mpo_)) throw std::runtime_error("mpo is not real");
             if(not tenx::isReal(envL_)) throw std::runtime_error("envL is not real");
             if(not tenx::isReal(envR_)) throw std::runtime_error("envR is not real");

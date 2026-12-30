@@ -3,6 +3,7 @@
 #include "qm.h"
 #include <array>
 #include <complex>
+#include <stdexcept>
 #include <Eigen/Core>
 #include <unsupported/Eigen/CXX11/Tensor>
 #include <vector>
@@ -27,10 +28,10 @@ namespace qm::spin {
         template<typename T>
         T get_sy() {
             T mat(2, 2);
-            static_assert(std::is_same_v<typename T::Scalar, std::complex<double>>);
+            static_assert(sfinae::is_std_complex_v<typename T::Scalar>);
             mat.setZero();
-            mat(0, 1) = -1.0i;
-            mat(1, 0) = +1.0i;
+            mat(0, 1) = typename T::Scalar{0, -1};
+            mat(1, 0) = typename T::Scalar{0, 1};
             return mat;
         }
         template<typename T>
@@ -79,20 +80,24 @@ namespace qm::spin {
         }
         template<typename T>
         std::array<T, 2> get_sx_spinors() {
+            using R = sfinae::Real<typename T::Scalar>;
+            const auto inv_sqrt2 = R{1} / std::sqrt(R{2});
             std::array<T, 2> vecs{T(2), T(2)};
-            vecs[0](0) = 1.0 / std::sqrt(2);
-            vecs[0](1) = 1.0 / std::sqrt(2);
-            vecs[1](0) = 1.0 / std::sqrt(2);
-            vecs[1](1) = -1.0 / std::sqrt(2);
+            vecs[0](0) = inv_sqrt2;
+            vecs[0](1) = inv_sqrt2;
+            vecs[1](0) = inv_sqrt2;
+            vecs[1](1) = -inv_sqrt2;
             return vecs;
         }
         template<typename T>
         std::array<T, 2> get_sy_spinors() {
+            using R = sfinae::Real<typename T::Scalar>;
+            const auto inv_sqrt2 = R{1} / std::sqrt(R{2});
             std::array<T, 2> vecs{T(2), T(2)};
-            vecs[0](0) = 1.0 / std::sqrt(2);
-            vecs[0](1) = 1.0i / std::sqrt(2);
-            vecs[1](0) = 1.0 / std::sqrt(2);
-            vecs[1](1) = -1.0i / std::sqrt(2);
+            vecs[0](0) = inv_sqrt2;
+            vecs[0](1) = typename T::Scalar{0, inv_sqrt2};
+            vecs[1](0) = inv_sqrt2;
+            vecs[1](1) = -typename T::Scalar{0, inv_sqrt2};
             return vecs;
         }
         template<typename T>
@@ -155,6 +160,18 @@ namespace qm::spin {
         extern bool                        is_valid_axis(std::string_view axis);
         extern int                         get_sign(std::string_view axis);
         extern std::string_view            get_axis_unsigned(std::string_view axis);
+        template<typename T>
+        const T &get_spinor(std::string_view axis, int sign) {
+            static const auto x = get_sx_spinors<T>();
+            static const auto y = get_sy_spinors<T>();
+            static const auto z = get_sz_spinors<T>();
+            const auto        index = sign < 0 ? 1 : 0;
+            const auto        axus  = get_axis_unsigned(axis);
+            if(axus == "x") return x[index];
+            if(axus == "y") return y[index];
+            if(axus == "z") return z[index];
+            throw std::invalid_argument("Expected a spin axis x, y or z");
+        }
         extern Eigen::VectorXcd            get_spinor(std::string_view axis, int sign);
         extern Eigen::VectorXcd            get_spinor(std::string_view axis);
         extern Eigen::MatrixXcd            get_pauli(std::string_view axis);

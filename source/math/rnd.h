@@ -63,6 +63,11 @@ namespace rnd {
 
     template<typename out_t = double>
     out_t random(dist d, out_t mean, out_t width);
+    template<typename out_t>
+    std::vector<out_t> random(dist d, out_t mean, out_t width, size_t num);
+    template<typename out_t>
+    std::vector<out_t> random(dist d, out_t mean, out_t width, const std::vector<out_t> &weights);
+
     template<typename out_t = double>
     out_t random(std::string_view distribution, out_t mean, out_t width);
     template<typename out_t = double>

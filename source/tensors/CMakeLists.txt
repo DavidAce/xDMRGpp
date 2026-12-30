@@ -8,7 +8,7 @@ add_source_target(xdmrg++-tensors-finite
                   INST_TEMPLATE_FILES
                   TensorsFinite/TensorsFinite.inst.cpp.in
                   INST_SCALARS
-                  ${DMRG_ENABLED_SCALARS}
+                  ${DMRG_NOMINAL_SCALARS}
 
                   OBJECT_LINK_LIBRARIES
                   xdmrg++-deps xdmrg++-flags
@@ -41,7 +41,7 @@ add_source_target(xdmrg++-tensors-infinite
         INST_TEMPLATE_FILES
         TensorsInfinite/TensorsInfinite.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
 
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags

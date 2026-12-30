@@ -20,7 +20,7 @@ add_source_target(xdmrg++-tools-finite-measure-correlation
         INST_TEMPLATE_FILES
         correlation/correlation.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -32,7 +32,7 @@ add_source_target(xdmrg++-tools-finite-measure-dimensions
         INST_TEMPLATE_FILES
         dimensions/dimensions.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -44,7 +44,7 @@ add_source_target(xdmrg++-tools-finite-measure-entanglement-entropy
         INST_TEMPLATE_FILES
         entanglement_entropy/entanglement_entropy.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -58,11 +58,11 @@ add_source_target(xdmrg++-tools-finite-measure-expectation-value
         expectation_value/expectation_value.pair.inst.cpp.in
         INST_PAIR_DIAGONAL
         INST_PAIR_OUTER_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         INST_PAIR_INNER_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -73,7 +73,7 @@ add_source_target(xdmrg++-tools-finite-measure-hamiltonian
         INST_TEMPLATE_FILES
         hamiltonian/hamiltonian.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -89,7 +89,7 @@ add_source_target(xdmrg++-tools-finite-measure-information
         INST_TEMPLATE_FILES
         information/information.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -106,7 +106,7 @@ add_source_target(xdmrg++-tools-finite-measure-norm
         INST_TEMPLATE_FILES
         norm/norm.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -118,7 +118,7 @@ add_source_target(xdmrg++-tools-finite-measure-number-entropy
         INST_TEMPLATE_FILES
         number_entropy/number_entropy.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -131,7 +131,7 @@ add_source_target(xdmrg++-tools-finite-measure-opdm
         INST_TEMPLATE_FILES
         opdm/opdm.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -145,7 +145,7 @@ add_source_target(xdmrg++-tools-finite-measure-residual
         INST_TEMPLATE_FILES
         residual/residual.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -161,7 +161,7 @@ add_source_target(xdmrg++-tools-finite-measure-spin
         INST_TEMPLATE_FILES
         spin/spin.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES
@@ -177,7 +177,7 @@ add_source_target(xdmrg++-tools-finite-measure-truncation
         INST_TEMPLATE_FILES
         truncation/truncation.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
         INTERFACE_LINK_LIBRARIES

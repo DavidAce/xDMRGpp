@@ -2,7 +2,7 @@
 #include "contraction_policy.h"
 #include "config/cuda.h"
 #include "config/settings.h"
-#include <fmt/core.h>
+#include <fmt/format.h>
 #include <atomic>
 #include <memory>
 
@@ -68,3 +68,4 @@ namespace tools::common::contraction {
         return res;
     }
 }
+#include <fmt/format.h>

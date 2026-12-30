@@ -91,9 +91,7 @@ void tools::finite::bex::internal::run_expansion_term_mixer(TensorsFinite<Scalar
 
     if constexpr(settings::debug) {
         using RealScalar              = decltype(std::real(std::declval<Scalar>()));
-        static constexpr auto eps     = std::numeric_limits<RealScalar>::epsilon();
-        const auto            slack   = settings ::precision::max_norm_slack;
-        auto                  normtol = eps * safe_cast<RealScalar>(slack);
+        const auto normtol = settings::numeric::norm_tolerance<RealScalar>();
         mps0.assert_normalized(normtol);
         mpsP.assert_normalized(normtol);
     }

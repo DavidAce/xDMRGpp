@@ -14,8 +14,8 @@ option(H5PP_ENABLE_FMT                 "Enables the {fmt} formatting library"   
 option(H5PP_ENABLE_SPDLOG              "Enables Spdlog for logging h5pp internal info to stdout"     ON)
 option(H5PP_ENABLE_MPI                 "Enables use of MPI (work in progress)"                       OFF)
 option(H5PP_ENABLE_ASAN                "Enable runtime address sanitizer -fsanitize=address"         OFF)
-option(H5PP_USE_QUADMATH               "Enable support for quadmath and __float128"                  ${DMRG_USE_QUADMATH})
-option(H5PP_USE_FLOAT128               "Enable support for std::float128_t"                          ${DMRG_USE_FLOAT128})
+option(H5PP_USE_QUADMATH               "Enable support for quadmath and __float128"                  OFF)
+option(H5PP_USE_FLOAT128               "Enable support for std::float128_t"                          ${DMRG_STDFLOAT128_WORKS})
 
 include(ExternalProject)
 ExternalProject_Add(external_h5pp

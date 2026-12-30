@@ -24,9 +24,7 @@ RealScalar<Scalar> tools::finite::measure::norm_1site(const StateFinite<Scalar> 
     const auto &mps = state.get_mps_site(pos);
     tools::log->trace("Measuring norm using site {} with dimensions {}", pos, mps.dimensions());
     Scalar norm    = tools::common::contraction::contract_mps_norm(mps.get_M());
-    auto   eps     = std::numeric_limits<RealScalar<Scalar>>::epsilon();
-    auto   slack   = safe_cast<RealScalar<Scalar>>(settings::precision::max_norm_slack);
-    auto   normTol = eps * slack;
+    const auto normTol = settings::numeric::norm_tolerance<RealScalar<Scalar>>();
     auto   normErr = std::abs(norm - RealScalar<Scalar>{1});
 
     if(normErr > normTol) tools::log->debug("norm_1site: far from unity: {:.5e}", normErr);
@@ -54,9 +52,7 @@ RealScalar<Scalar> tools::finite::measure::norm_state(const StateFinite<Scalar> 
         chain = contract_internal<Scalar>::contract_chain_M_Mconj_0_1_01_10(chain, M, threads);
     }
     Scalar norm    = tenx::MatrixMap(chain).trace();
-    auto   eps     = std::numeric_limits<RealScalar<Scalar>>::epsilon();
-    auto   slack   = safe_cast<RealScalar<Scalar>>(settings::precision::max_norm_slack);
-    auto   normTol = eps * slack;
+    const auto normTol = settings::numeric::norm_tolerance<RealScalar<Scalar>>();
     auto   normErr = std::abs(norm - RealScalar<Scalar>{1});
 
     if(normErr > normTol) tools::log->debug("norm_state: far from unity: {:.5e}", normErr);

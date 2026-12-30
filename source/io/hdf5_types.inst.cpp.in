@@ -1,0 +1,2 @@
+template class h5pp_table_measurements_finite<@SCALAR@>;
+template class h5pp_table_measurements_infinite<@SCALAR@>;

@@ -29,8 +29,8 @@ bool tools::finite::mps::normalize_state(StateFinite<Scalar> &state, std::option
     // Each move performs an SVD decomposition which leaves unitaries behind, effectively normalizing the state.
     // NOTE! It IS important to start with the current position.
     constexpr auto eps                = std::numeric_limits<RealScalar<Scalar>>::epsilon();
-    const auto     slack              = static_cast<RealScalar<Scalar>>(settings::precision::max_norm_slack);
-    const auto     normErrorTolerance = eps * slack;
+    const auto     slack              = static_cast<RealScalar<Scalar>>(settings::numeric::max_norm_slack);
+    const auto     normErrorTolerance = settings::numeric::norm_tolerance<RealScalar<Scalar>>();
     const auto     normErrorTrigger   = eps * std::sqrt(slack);
     if(norm_policy == NormPolicy::IFNEEDED) {
         // We may only go ahead with a normalization if it's really needed.

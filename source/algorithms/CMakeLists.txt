@@ -1,3 +1,5 @@
+generate_scalar_instantiation_include(base_inst_include TEMPLATE AlgorithmBase.inst.cpp.in SCALARS ${DMRG_NOMINAL_REAL})
+
 add_source_target(xdmrg++-algorithms-status
         TARGET_SOURCES
         AlgorithmStatus.cpp
@@ -50,7 +52,7 @@ set(algorithms_finite_deps
         )
 
 set(algorithms_finite_scalar_targets)
-foreach(scalar IN LISTS DMRG_ENABLED_SCALARS)
+foreach(scalar IN LISTS DMRG_NOMINAL_SCALARS)
     add_source_target(xdmrg++-algorithms-finite-${scalar}
             INST_TEMPLATE_FILES
             AlgorithmFinite/AlgorithmFinite.inst.cpp.in
@@ -118,35 +120,32 @@ add_source_target(xdmrg++-algorithms-fdmrg
         xdmrg++-tools-common-prof
 
         )
-if(cx64 IN_LIST DMRG_ENABLED_SCALARS)
-    add_source_target(xdmrg++-algorithms-flbit
-            INST_TEMPLATE_FILES
-            flbit/flbit.inst.cpp.in
-            flbit/flbit.tmpl.inst.cpp.in
-            INST_SCALARS
-            cx64
+add_source_target(xdmrg++-algorithms-flbit
+        INST_TEMPLATE_FILES
+        flbit/flbit.inst.cpp.in
+        flbit/flbit.tmpl.inst.cpp.in
+        INST_SCALARS
+        ${DMRG_NOMINAL_CPLX}
 
-            OBJECT_LINK_LIBRARIES
-            xdmrg++-deps xdmrg++-flags
-            INTERFACE_LINK_LIBRARIES
-            xdmrg++-algorithms-finite-cx64
-            xdmrg++-math-tenx
-            xdmrg++-qm-lbit
-            xdmrg++-tools-common-plot
-            xdmrg++-tools-finite-h5
-            xdmrg++-tools-finite-mps-gates
-            xdmrg++-tools-finite-mps-init-product-state
-            xdmrg++-tools-finite-mps-merge
-            xdmrg++-tools-finite-mps-normalize
-            xdmrg++-tools-finite-mps-to-tensor
-            xdmrg++-tools-finite-ops-overlap
-            xdmrg++-tools-common-h5
-            xdmrg++-tools-common-prof
+        OBJECT_LINK_LIBRARIES
+        xdmrg++-deps xdmrg++-flags
+        INTERFACE_LINK_LIBRARIES
+        xdmrg++-algorithms-finite-${DMRG_NOMINAL_CPLX}
+        xdmrg++-math-tenx
+        xdmrg++-qm-lbit
+        xdmrg++-tools-common-plot
+        xdmrg++-tools-finite-h5
+        xdmrg++-tools-finite-mps-gates
+        xdmrg++-tools-finite-mps-init-product-state
+        xdmrg++-tools-finite-mps-merge
+        xdmrg++-tools-finite-mps-normalize
+        xdmrg++-tools-finite-mps-to-tensor
+        xdmrg++-tools-finite-ops-overlap
+        xdmrg++-tools-common-h5
+        xdmrg++-tools-common-prof
 
-            )
-else()
-    add_library(xdmrg++-algorithms-flbit INTERFACE)
-endif()
+        )
+
 
 add_source_target(xdmrg++-algorithms-xdmrg
         INST_TEMPLATE_FILES
@@ -176,24 +175,21 @@ add_source_target(xdmrg++-algorithms-idmrg
         xdmrg++-tools-infinite-opt
         )
 
-if(cx64 IN_LIST DMRG_ENABLED_SCALARS)
-    add_source_target(xdmrg++-algorithms-itebd
-            INST_TEMPLATE_FILES
-            itebd/itebd.inst.cpp.in
-            INST_SCALARS
-            cx64
+add_source_target(xdmrg++-algorithms-itebd
+        INST_TEMPLATE_FILES
+        itebd/itebd.inst.cpp.in
+        INST_SCALARS
+        ${DMRG_NOMINAL_CPLX}
 
-            OBJECT_LINK_LIBRARIES
-            xdmrg++-deps xdmrg++-flags
-            INTERFACE_LINK_LIBRARIES
-            xdmrg++-qm-time
-            xdmrg++-algorithms-infinite
-            xdmrg++-tools-infinite-opt
+        OBJECT_LINK_LIBRARIES
+        xdmrg++-deps xdmrg++-flags
+        INTERFACE_LINK_LIBRARIES
+        xdmrg++-qm-time
+        xdmrg++-algorithms-infinite
+        xdmrg++-tools-infinite-opt
 
-            )
-else()
-    add_library(xdmrg++-algorithms-itebd INTERFACE)
-endif()
+        )
+
 
 add_source_target(xdmrg++-algorithms-launcher
         TARGET_SOURCES
@@ -220,3 +216,5 @@ target_link_libraries(xdmrg++-algorithms INTERFACE
         xdmrg++-algorithms-idmrg
         xdmrg++-algorithms-xdmrg
         )
+
+target_include_directories(xdmrg++-algorithms-base-o PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)

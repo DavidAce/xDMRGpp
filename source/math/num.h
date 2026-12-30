@@ -9,10 +9,6 @@
 #include <numeric>
 #include <vector>
 
-#if defined(DMRG_USE_QUADMATH)
-    #include <quadmath.h>
-#endif
-
 /*!
  *  \namespace num
  *  \brief Small convenience-type num functions, like modulo
@@ -39,12 +35,7 @@ namespace num {
         inline constexpr bool is_reference_wrapper_v = is_reference_wrapper<T>::value;
 
         template<typename T>
-        concept is_float128 =
-#if defined(DMRG_USE_QUADMATH) || defined(DMRG_USE_FLOAT128)
-            std::same_as<T, fp128>;
-#else
-            false;
-#endif
+        concept is_float128 = sfinae::is_fp128_v<T>;
 
         template<typename T>
         concept floating_point = is_float128<T> || std::floating_point<T>;

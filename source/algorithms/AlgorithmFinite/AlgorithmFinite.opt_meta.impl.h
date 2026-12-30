@@ -6,7 +6,6 @@
 #include "config/enums/OptSolver.h"
 #include "config/enums/OptType.h"
 #include "config/enums/Precision.h"
-#include "config/enums/ScalarType.h"
 #include "config/settings.h"
 #include "math/svd/config.h"
 #include "tensors/TensorsFinite.h"
@@ -22,16 +21,7 @@ typename AlgorithmFinite<Scalar>::OptMeta AlgorithmFinite<Scalar>::get_opt_meta(
     tools::log->trace("get_opt_meta: configuring optimization step");
     OptMeta m1;
 
-    switch(settings::precision::optScalar) {
-        case ScalarType::FP32: m1.optType = OptType::FP32; break;
-        case ScalarType::FP64: m1.optType = OptType::FP64; break;
-        case ScalarType::FP80: m1.optType = OptType::FP80; break;
-        case ScalarType::FP128: m1.optType = OptType::FP128; break;
-        case ScalarType::CX32: m1.optType = OptType::CX32; break;
-        case ScalarType::CX64: m1.optType = OptType::CX64; break;
-        case ScalarType::CX80: m1.optType = OptType::CX80; break;
-        case ScalarType::CX128: m1.optType = OptType::CX128; break;
-    }
+    m1.optType = opt_type;
 
     m1.optRitz = status.opt_ritz;
     m1.optAlgo = status.algo_type == AlgorithmType::xDMRG ? settings::xdmrg::algo : OptAlgo::DMRG;

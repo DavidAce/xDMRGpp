@@ -28,11 +28,11 @@ function(pkg_install_dependencies  package_name)
         pkg_install(cli11)
 
         # h5pp for writing to file binary in format
-        set(h5pp_tag v2.0.0-rc.2)
+        set(h5pp_tag v2.0.0-rc.3)
         pkg_install(h5pp VERSION ${h5pp_tag} CMAKE_ARGS
                     -DXDMRG_H5PP_TAG:STRING=${h5pp_tag}
-                    -DH5PP_USE_QUADMATH:BOOL=${DMRG_USE_QUADMATH}
-                    -DH5PP_USE_FLOAT128:BOOL=${DMRG_USE_FLOAT128})
+                    -DH5PP_USE_QUADMATH:BOOL=OFF
+                    -DH5PP_USE_FLOAT128:BOOL=${DMRG_STDFLOAT128_WORKS})
 
         # Backward for printing pretty stack traces
         pkg_install(Backward)

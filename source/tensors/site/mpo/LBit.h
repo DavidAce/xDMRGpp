@@ -10,7 +10,7 @@ template<typename Scalar>
 class LBit : public MpoSite<Scalar> {
     private:
     using RealScalar = typename MpoSite<Scalar>::RealScalar;
-    using QuadScalar = std::conditional_t<sfinae::is_std_complex_v<Scalar>, cxX, fpX>;
+    using ScalarHi = HigherPrecision<Scalar>;
     using MpoSite<Scalar>::extent2;
     using MpoSite<Scalar>::extent4;
     using MpoSite<Scalar>::all_mpo_parameters_have_been_set;
@@ -24,13 +24,13 @@ class LBit : public MpoSite<Scalar> {
     using MpoSite<Scalar>::mpo_squared;
     using MpoSite<Scalar>::build_mpo;
     using MpoSite<Scalar>::build_mpo_squared;
-    using MpoSite<Scalar>::build_mpo_q;
+    using MpoSite<Scalar>::build_mpo_hi;
     using TableMap = typename MpoSite<Scalar>::TableMap;
 
     h5tb_lbit                    h5tb;
     Eigen::Tensor<Scalar, 4>     get_mpo(Scalar energy_shift_per_site, std::optional<std::vector<size_t>> nbody = std::nullopt,
                                          std::optional<std::vector<size_t>> skip = std::nullopt) const final;
-    Eigen::Tensor<QuadScalar, 4> get_mpo_q(Scalar energy_shift_per_site, std::optional<std::vector<size_t>> nbody = std::nullopt,
+    Eigen::Tensor<ScalarHi, 4> get_mpo_hi(Scalar energy_shift_per_site, std::optional<std::vector<size_t>> nbody = std::nullopt,
                                            std::optional<std::vector<size_t>> skip = std::nullopt) const final;
 
     public:

@@ -75,7 +75,7 @@ size_t tools::finite::mps::merge_multisite_mps(StateFinite<Scalar> &state, const
         // We have to allow non-normalized multisite mps! Otherwise, we won't be able to make them normalized
         auto norm      = tenx::norm(multisite_mps);
         auto normError = std::abs(norm - Scalar{1});
-        auto normTol   = std::numeric_limits<RealScalar<Scalar>>::epsilon() * static_cast<RealScalar<Scalar>>(settings::precision::max_norm_slack);
+        auto normTol   = settings::numeric::norm_tolerance<RealScalar<Scalar>>();
         if(normError > normTol)
             tools::log->debug("merge_multisite_mps: Multisite mps for positions {} has norm far from unity. Norm error: {:.5e}", sites, normError);
     }
@@ -207,9 +207,7 @@ size_t tools::finite::mps::merge_multisite_mps(StateFinite<Scalar> &state, const
     state.clear_measurements();
     if constexpr(settings::debug or settings::debug_merge) {
         auto           t_dbg              = tid::tic_scope("debug");
-        constexpr auto eps                = std::numeric_limits<RealScalar<Scalar>>::epsilon();
-        const auto     slack              = static_cast<RealScalar<Scalar>>(settings::precision::max_norm_slack);
-        const auto     normErrorTolerance = eps * slack;
+        const auto normErrorTolerance = settings::numeric::norm_tolerance<RealScalar<Scalar>>();
         for(const auto &pos : sites) state.get_mps_site(pos).assert_validity();
         for(const auto &pos : sites) state.get_mps_site(pos).assert_normalized(normErrorTolerance);
     }
@@ -217,15 +215,15 @@ size_t tools::finite::mps::merge_multisite_mps(StateFinite<Scalar> &state, const
 }
 
 template<typename Scalar>
-void tools::finite::mps::apply_random_paulis(StateFinite<Scalar> &state, const std::vector<Eigen::MatrixXcd> &paulimatrices) {
+void tools::finite::mps::apply_random_paulis(StateFinite<Scalar> &state, const std::vector<Eigen::Matrix<Cplx, Eigen::Dynamic, Eigen::Dynamic>> &paulimatrices) {
     auto [mpos, L, R] = qm::mpo::sum_of_pauli_mpo<Scalar>(paulimatrices, state.get_length(), RandomizerMode::SELECT1);
     tools::finite::ops::apply_mpos(state, mpos, L, R);
 }
 
 template<typename Scalar>
 void tools::finite::mps::apply_random_paulis(StateFinite<Scalar> &state, const std::vector<std::string> &paulistrings) {
-    std::vector<Eigen::MatrixXcd> paulimatrices;
+    std::vector<Eigen::Matrix<Cplx, Eigen::Dynamic, Eigen::Dynamic>> paulimatrices;
     paulimatrices.reserve(paulistrings.size());
-    for(const auto &str : paulistrings) paulimatrices.emplace_back(qm::spin::half::get_pauli(str));
+    for(const auto &str : paulistrings) paulimatrices.emplace_back(qm::spin::half::get_pauli(str).cast<Cplx>());
     apply_random_paulis(state, paulimatrices);
 }

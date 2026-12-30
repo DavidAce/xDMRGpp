@@ -16,7 +16,7 @@ add_source_target(xdmrg++-tools-common-matrix-vector-product
         INST_TEMPLATE_FILES
         matrix_vector_product/matrix_vector_product.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
 
@@ -31,7 +31,7 @@ add_source_target(xdmrg++-tools-common-matrix-vector-product-env
         INST_TEMPLATE_FILES
         matrix_vector_product/matrix_vector_product.env.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
 
@@ -52,7 +52,7 @@ add_source_target(xdmrg++-tools-common-contraction
         expectation_value/expectation_value.inst.cpp.in
         matrix_inverse_vector_product.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags
 

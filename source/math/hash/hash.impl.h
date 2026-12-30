@@ -45,7 +45,7 @@ namespace hash {
         std::size_t h = seed;
 
         // 1) fp128: treat as raw 128 bits split into two u64 (your current approach)
-        if constexpr(std::is_same_v<T, fp128>) {
+        if constexpr(sfinae::is_fp128_v<T>) {
             for(unsigned long i = 0; i < size; ++i) {
                 __uint128_t   bits = std::bit_cast<__uint128_t>(v[i]);
                 std::uint64_t lo   = static_cast<std::uint64_t>(bits);
@@ -56,7 +56,7 @@ namespace hash {
         }
 
         // 2) cx128: hash real/imag raw 128 bits each (your current approach)
-        else if constexpr(std::is_same_v<T, cx128>) {
+        else if constexpr(sfinae::is_cx128_v<T>) {
             for(unsigned long i = 0; i < size; ++i) {
                 __uint128_t br = std::bit_cast<__uint128_t>(std::real(v[i]));
                 __uint128_t bi = std::bit_cast<__uint128_t>(std::imag(v[i]));

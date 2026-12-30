@@ -158,7 +158,6 @@ settings::ParseResult settings::parse(int argc, char **argv) {
         tools::log = tools::Logger::setLogger("xDMRG++ config", settings::console::loglevel, settings::console::timestamp);
         tools::log->info("Preloading {}", input::config_filename);
         //  Try loading the given config file.
-        //  Note that there is a default "input/input.config" if none was given
         Loader dmrg_config(settings::input::config_filename);
         if(dmrg_config.file_exists) {
             dmrg_config.load();

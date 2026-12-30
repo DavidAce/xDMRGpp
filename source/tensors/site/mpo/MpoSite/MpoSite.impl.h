@@ -35,14 +35,16 @@ void MpoSite<Scalar>::build_mpo() {
 }
 
 template<typename Scalar>
-void MpoSite<Scalar>::build_mpo_q() {
-    mpo_internal_q = get_mpo_q(energy_shift_mpo);
-    // mpo_internal_q = get_parity_projected_mpo(mpo_internal_q);
-    mpo_internal_q = get_parity_shifted_mpo(mpo_internal_q);
-    mpo_internal_q = apply_edge_left(mpo_internal_q, get_MPO_edge_left(mpo_internal_q));
-    mpo_internal_q = apply_edge_right(mpo_internal_q, get_MPO_edge_right(mpo_internal_q));
-    is_real_cached = std::nullopt;
-    has_nan_cached = std::nullopt;
+void MpoSite<Scalar>::build_mpo_hi() {
+    if constexpr(!std::same_as<Scalar, ScalarHi>) {
+        mpo_internal_hi = get_mpo_hi(energy_shift_mpo);
+        // mpo_internal_hi = get_parity_projected_mpo(mpo_internal_hi);
+        mpo_internal_hi = get_parity_shifted_mpo(mpo_internal_hi);
+        mpo_internal_hi = apply_edge_left(mpo_internal_hi, get_MPO_edge_left(mpo_internal_hi));
+        mpo_internal_hi = apply_edge_right(mpo_internal_hi, get_MPO_edge_right(mpo_internal_hi));
+        is_real_cached = std::nullopt;
+        has_nan_cached = std::nullopt;
+    }
 }
 
 template<typename Scalar>
@@ -98,7 +100,7 @@ void MpoSite<Scalar>::set_mpo_squared(Eigen::Tensor<Scalar, 4> &&mpo_sq) {
 template<typename Scalar>
 void MpoSite<Scalar>::clear_mpo() {
     mpo_internal   = Eigen::Tensor<Scalar, 4>();
-    mpo_internal_q = Eigen::Tensor<QuadScalar, 4>();
+    if constexpr(!std::same_as<Scalar, ScalarHi>) mpo_internal_hi = Eigen::Tensor<ScalarHi, 4>();
     unique_id      = std::nullopt;
     is_real_cached = std::nullopt;
     has_nan_cached = std::nullopt;
@@ -124,17 +126,15 @@ bool MpoSite<Scalar>::has_mpo_squared() const {
 }
 
 template<typename Scalar>
-Eigen::Tensor<typename MpoSite<Scalar>::QuadScalar, 4> MpoSite<Scalar>::get_mpo_q(Scalar energy_shift_per_site, std::optional<std::vector<size_t>> nbody,
+Eigen::Tensor<typename MpoSite<Scalar>::ScalarHi, 4> MpoSite<Scalar>::get_mpo_hi(Scalar energy_shift_per_site, std::optional<std::vector<size_t>> nbody,
                                                                                   std::optional<std::vector<size_t>> skip) const {
-    // tools::log->trace("MpoSite<Scalar>::get_mpo_q(): Pointless upcast {} -> {}", sfinae::type_name<cx64>(), sfinae::type_name<cx128>());
-    auto ereal = energy_shift_per_site; // cx64(static_cast<fp64>(energy_shift_per_site.real(), static_cast<fp64>(energy_shift_per_site.imag())));
-    auto mpo   = get_mpo(ereal, nbody, skip);
+    auto mpo = get_mpo(energy_shift_per_site, nbody, skip);
+    if constexpr(std::same_as<Scalar, ScalarHi>) return mpo;
     if constexpr(sfinae::is_std_complex_v<Scalar>) {
-        using RealQuad = typename QuadScalar::value_type;
-        return mpo.unaryExpr([](auto z) { return QuadScalar(static_cast<RealQuad>(std::real(z)), static_cast<RealQuad>(std::imag(z))); });
+        return mpo.unaryExpr([](auto z) { return ScalarHi(static_cast<RealHi>(std::real(z)), static_cast<RealHi>(std::imag(z))); });
 
     } else {
-        return mpo.unaryExpr([](auto z) { return static_cast<QuadScalar>(z); });
+        return mpo.unaryExpr([](auto z) { return static_cast<ScalarHi>(z); });
     }
 }
 
@@ -148,22 +148,23 @@ const Eigen::Tensor<Scalar, 4> &MpoSite<Scalar>::MPO() const {
 }
 
 template<typename Scalar>
-const Eigen::Tensor<typename MpoSite<Scalar>::QuadScalar, 4> &MpoSite<Scalar>::MPO_q() const {
+const Eigen::Tensor<typename MpoSite<Scalar>::ScalarHi, 4> &MpoSite<Scalar>::MPO_hi() const {
     if(all_mpo_parameters_have_been_set) {
-        return mpo_internal_q;
+        if constexpr(std::same_as<Scalar, ScalarHi>) return mpo_internal;
+        else return mpo_internal_hi;
     } else {
         throw std::runtime_error("All MPO parameters haven't been set yet.");
     }
 }
 
 template<typename Scalar>
-Eigen::Tensor<typename MpoSite<Scalar>::QuadScalar, 1> MpoSite<Scalar>::get_MPO_edge_left_q() const {
-    return get_MPO_edge_left(mpo_internal_q);
+Eigen::Tensor<typename MpoSite<Scalar>::ScalarHi, 1> MpoSite<Scalar>::get_MPO_edge_left_hi() const {
+    return get_MPO_edge_left(MPO_hi());
 }
 
 template<typename Scalar>
-Eigen::Tensor<typename MpoSite<Scalar>::QuadScalar, 1> MpoSite<Scalar>::get_MPO_edge_right_q() const {
-    return get_MPO_edge_right(mpo_internal_q);
+Eigen::Tensor<typename MpoSite<Scalar>::ScalarHi, 1> MpoSite<Scalar>::get_MPO_edge_right_hi() const {
+    return get_MPO_edge_right(MPO_hi());
 }
 
 template<typename Scalar>
@@ -176,9 +177,9 @@ Eigen::Tensor<Scalar, 4> MpoSite<Scalar>::MPO_energy_shifted_view(Scalar energy_
     return mpo_build;
 }
 template<typename Scalar>
-Eigen::Tensor<typename MpoSite<Scalar>::QuadScalar, 4> MpoSite<Scalar>::MPO_energy_shifted_view_q(Scalar energy_shift_per_site) const {
-    if(has_mpo() and all_mpo_parameters_have_been_set and energy_shift_per_site == energy_shift_mpo) return mpo_internal_q;
-    auto mpo_build = get_mpo_q(energy_shift_per_site);
+Eigen::Tensor<typename MpoSite<Scalar>::ScalarHi, 4> MpoSite<Scalar>::MPO_energy_shifted_view_hi(Scalar energy_shift_per_site) const {
+    if(has_mpo() and all_mpo_parameters_have_been_set and energy_shift_per_site == energy_shift_mpo) return MPO_hi();
+    auto mpo_build = get_mpo_hi(energy_shift_per_site);
     mpo_build      = get_parity_shifted_mpo(mpo_build);
     mpo_build      = apply_edge_left(mpo_build, get_MPO_edge_left(mpo_build));
     mpo_build      = apply_edge_right(mpo_build, get_MPO_edge_right(mpo_build));
@@ -201,14 +202,14 @@ Eigen::Tensor<Scalar, 4> MpoSite<Scalar>::MPO_nbody_view(std::optional<std::vect
 }
 
 template<typename Scalar>
-Eigen::Tensor<typename MpoSite<Scalar>::QuadScalar, 4> MpoSite<Scalar>::MPO_nbody_view_q(std::optional<std::vector<size_t>> nbody,
+Eigen::Tensor<typename MpoSite<Scalar>::ScalarHi, 4> MpoSite<Scalar>::MPO_nbody_view_hi(std::optional<std::vector<size_t>> nbody,
                                                                                          std::optional<std::vector<size_t>> skip) const {
-    auto mpo_build = get_mpo_q(energy_shift_mpo, nbody, skip);
+    auto mpo_build = get_mpo_hi(energy_shift_mpo, nbody, skip);
     mpo_build      = get_parity_shifted_mpo(mpo_build);
     mpo_build      = apply_edge_left(mpo_build, get_MPO_edge_left(mpo_build));
     mpo_build      = apply_edge_right(mpo_build, get_MPO_edge_right(mpo_build));
     return mpo_build;
-    // return get_mpo_q(energy_shift_mpo, nbody, skip);
+    // return get_mpo_hi(energy_shift_mpo, nbody, skip);
 }
 
 template<typename Scalar>
@@ -236,31 +237,26 @@ bool MpoSite<Scalar>::is_real() const {
     return is_real_cached.value();
 }
 
+namespace {
+    bool parameter_is_nan(const std::any &value) {
+        if(auto v = std::any_cast<float>(&value)) return std::isnan(*v);
+        if(auto v = std::any_cast<double>(&value)) return std::isnan(*v);
+        if(auto v = std::any_cast<long double>(&value)) return std::isnan(*v);
+        if(auto v = std::any_cast<RealHi>(&value)) return std::isnan(*v);
+        return false;
+    }
+}
+
 template<typename Scalar>
 bool MpoSite<Scalar>::has_nan() const {
     if constexpr(!settings::debug) {
         if(has_nan_cached.has_value()) return has_nan_cached.value();
     }
     for(auto &param : get_parameters()) {
-        if(param.second.type() == typeid(double))
-            if(std::isnan(std::any_cast<double>(param.second))) {
-                has_nan_cached = true;
-                return true;
-            }
-        if(param.second.type() == typeid(long double))
-            if(std::isnan(std::any_cast<long double>(param.second))) {
-                has_nan_cached = true;
-                return true;
-            }
-#if defined(DMRG_USE_QUADMATH) || defined(DMRG_USE_FLOAT128)
-        if(param.second.type() == typeid(fp128)) {
-            using std::isnan;
-            if(isnan(std::any_cast<fp128>(param.second))) {
-                has_nan_cached = true;
-                return true;
-            }
+        if(parameter_is_nan(param.second)) {
+            has_nan_cached = true;
+            return true;
         }
-#endif
     }
     bool has_nan_mpo  = tenx::hasNaN(mpo_internal);
     bool has_nan_mpo2 = mpo_squared.has_value() ? tenx::hasNaN(mpo_squared.value()) : has_nan_mpo;
@@ -271,36 +267,15 @@ bool MpoSite<Scalar>::has_nan() const {
 template<typename Scalar>
 void MpoSite<Scalar>::assert_validity() const {
     for(auto &param : get_parameters()) {
-        if(param.second.type() == typeid(double)) {
-            if(std::isnan(std::any_cast<double>(param.second))) {
-                print_parameter_names();
-                print_parameter_values();
-                throw except::runtime_error("Param [{}] = {}", param.first, std::any_cast<double>(param.second));
-            }
+        if(parameter_is_nan(param.second)) {
+            print_parameter_names();
+            print_parameter_values();
+            throw except::runtime_error("Param [{}] = NaN", param.first);
         }
-        if(param.second.type() == typeid(long double)) {
-            if(std::isnan(std::any_cast<long double>(param.second))) {
-                print_parameter_names();
-                print_parameter_values();
-                throw except::runtime_error("Param [{}] = {}", param.first, std::any_cast<long double>(param.second));
-            }
-        }
-#if defined(DMRG_USE_QUADMATH) || defined(DMRG_USE_FLOAT128)
-        if(param.second.type() == typeid(fp128)) {
-            using std::isnan;
-            if(isnan(std::any_cast<fp128>(param.second))) {
-                print_parameter_names();
-                print_parameter_values();
-                throw except::runtime_error("Param [{}] = {}", param.first, f128_t(std::any_cast<fp128>(param.second)));
-            }
-        }
-#endif
     }
     if(tenx::hasNaN(mpo_internal)) throw except::runtime_error("MPO has NAN on position {}", get_position());
-    if(not tenx::isReal(mpo_internal)) throw except::runtime_error("MPO has IMAG on position {}", get_position());
     if(mpo_squared) {
         if(tenx::hasNaN(mpo_squared.value())) throw except::runtime_error("MPO2 squared has NAN on position {}", get_position());
-        if(not tenx::isReal(mpo_squared.value())) throw except::runtime_error("MPO2 squared has IMAG on position {}", get_position());
     }
 }
 

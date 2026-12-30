@@ -1,0 +1,2 @@
+template size_t AlgorithmBase::count_convergence(const std::vector<@SCALAR@> &, @SCALAR@, size_t, bool);
+template AlgorithmBase::SaturationReport<@SCALAR@> AlgorithmBase::check_saturation(const std::vector<@SCALAR@> &, @SCALAR@, SaturationPolicy);

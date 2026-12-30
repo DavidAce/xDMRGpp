@@ -196,7 +196,7 @@ void settings::load(Loader &dmrg_config) {
     dmrg_config.load_parameter("state::init::use_eigenspinors"                       , state::init::use_eigenspinors);
     dmrg_config.load_parameter("state::sector::target_axis"                          , state::sector::target_axis);
     dmrg_config.load_parameter("state::init::initial_axis"                           , state::init::initial_axis);
-    dmrg_config.load_parameter("state::init::initial_type"                           , state::init::initial_type);
+    state::init::initial_domain = dmrg_config.find_parameter<ScalarDomain>("state::init::initial_domain").value_or(ScalarDomain::REAL);
     dmrg_config.load_parameter("state::init::initial_state"                          , state::init::initial_state);
     dmrg_config.load_parameter("state::init::initial_pattern"                        , state::init::initial_pattern);
 
@@ -227,9 +227,14 @@ void settings::load(Loader &dmrg_config) {
     dmrg_config.load_parameter("post::rbds_rate"                                      , post::rbds_rate);
     dmrg_config.load_parameter("post::rtes_rate"                                      , post::rtes_rate);
 
-    dmrg_config.load_parameter("precision::algoScalar"                                , precision::algoScalar);
-    dmrg_config.load_parameter("precision::optScalar"                                 , precision::optScalar);
-    dmrg_config.load_parameter("precision::max_norm_slack"                            , precision::max_norm_slack);
+    numeric::tensor_domain = dmrg_config.find_parameter<ScalarDomain>("numeric::tensor_domain").value_or(ScalarDomain::REAL);
+    if(numeric::tensor_domain == ScalarDomain::REAL && state::init::initial_domain == ScalarDomain::CPLX)
+        throw except::runtime_error("state::init::initial_domain = CPLX requires numeric::tensor_domain = CPLX");
+    dmrg_config.load_parameter("numeric::max_norm_slack"                            , numeric::max_norm_slack);
+    if(auto slack = dmrg_config.find_parameter<long>("numeric::max_gate_slack")) numeric::max_gate_slack = *slack;
+    if(numeric::max_gate_slack < 0) throw except::runtime_error("numeric::max_gate_slack must be nonnegative");
+    dmrg_config.load_parameter("numeric::max_imag_slack"                            , numeric::max_imag_slack);
+    if(numeric::max_imag_slack < 0) throw except::runtime_error("numeric::max_imag_slack must be nonnegative");
 
     dmrg_config.load_parameter("solvers::eig::eigslib"                                , solvers::eig::eigslib);
     dmrg_config.load_parameter("solvers::eig::max_size"                               , solvers::eig::max_size);

@@ -217,7 +217,7 @@ void get_optimally_mixed_block(const std::vector<size_t>   &sites, //
         VectorR mixedNorms = V.colwise().norm();        // New state norms after mixing cols of V according to cols of evecs
         auto    mixedColOk = std::vector<IdxT>();       // New states with acceptable norm and eigenvalue
         mixedColOk.reserve(static_cast<typename std::vector<IdxT>::size_type>(mixedNorms.size()));
-        auto normTol = std::numeric_limits<R>::epsilon() * safe_cast<R>(settings::precision::max_norm_slack);
+        auto normTol = settings::numeric::norm_tolerance<R>();
         for(long i = 0; i < mixedNorms.size(); ++i) {
             if(std::abs(mixedNorms(i) - R{1}) > normTol) continue;
             // if(algo != OptAlgo::DMRG_GSI and evals(i) <= 0) continue; // H2 and variance are positive definite, but the eigenvalues of DMRG_GSI are not
@@ -436,9 +436,7 @@ BondExpansionResult<Scalar> tools::finite::bex::expand_bond_preopt_nsite(StateFi
     state.clear_cache();
     state.clear_measurements();
     using RealScalar              = decltype(std::real(std::declval<Scalar>()));
-    static constexpr auto eps     = std::numeric_limits<RealScalar>::epsilon();
-    const auto            slack   = safe_cast<RealScalar>(settings::precision::max_norm_slack);
-    auto                  normtol = eps * slack;
+    const auto normtol = settings::numeric::norm_tolerance<RealScalar>();
     for(const auto &mps : state.get_mps(pos_active_and_expanded)) mps.get().assert_normalized(normtol);
     tools::finite::env::rebuild_edges(state, model, edges);
 

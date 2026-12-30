@@ -3,7 +3,7 @@ add_source_target(xdmrg++-tools-infinite-mps
         INST_TEMPLATE_FILES
         merge/merge.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
 
 
         OBJECT_LINK_LIBRARIES

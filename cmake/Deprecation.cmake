@@ -1,35 +1,57 @@
+if(DEFINED DMRG_USE_QUADMATH)
+    message(FATAL_ERROR "Remove DMRG_USE_QUADMATH from the cache. Use DMRG_HIGHEST_PRECISION=128 instead. Reconfigure with --fresh to clear stale options.")
+endif()
+
+if(DEFINED DMRG_USE_FLOAT128)
+    message(FATAL_ERROR "Remove DMRG_USE_FLOAT128 from the cache. Use DMRG_HIGHEST_PRECISION=128 instead. Reconfigure with --fresh to clear stale options.")
+endif()
+
+if(DEFINED DMRG_ENABLE_32BIT)
+    message(FATAL_ERROR "Remove DMRG_ENABLE_32BIT from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
+endif()
 
 if(DEFINED DMRG_ENABLE_FP32)
-    message(FATAL_ERROR "The option [DMRG_ENABLE_FP32] has been removed. Replace by:\n"
-            "DMRG_ENABLE_32BIT:BOOL=[TRUE|FALSE]")
+    message(FATAL_ERROR "Remove DMRG_ENABLE_FP32 from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
 endif()
+
 if(DEFINED DMRG_ENABLE_CX32)
-    message(FATAL_ERROR "The option [DMRG_ENABLE_CX32] has been removed. Replace by:\n"
-            "DMRG_ENABLE_32BIT:BOOL=[TRUE|FALSE]")
+    message(FATAL_ERROR "Remove DMRG_ENABLE_CX32 from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
 endif()
+
+if(DEFINED DMRG_ENABLE_64BIT)
+    message(FATAL_ERROR "Remove DMRG_ENABLE_64BIT from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
+endif()
+
 if(DEFINED DMRG_ENABLE_FP64)
-    message(FATAL_ERROR "The option [DMRG_ENABLE_FP64] has been removed. Replace by:\n"
-            "DMRG_ENABLE_64BIT:BOOL=[TRUE|FALSE]")
+    message(FATAL_ERROR "Remove DMRG_ENABLE_FP64 from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
 endif()
+
 if(DEFINED DMRG_ENABLE_CX64)
-    message(FATAL_ERROR "The option [DMRG_ENABLE_CX64] has been removed. Replace by:\n"
-            "DMRG_ENABLE_64BIT:BOOL=[TRUE|FALSE]")
+    message(FATAL_ERROR "Remove DMRG_ENABLE_CX64 from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
 endif()
+
+if(DEFINED DMRG_ENABLE_80BIT)
+    message(FATAL_ERROR "Remove DMRG_ENABLE_80BIT from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
+endif()
+
 if(DEFINED DMRG_ENABLE_FP80)
-    message(FATAL_ERROR "The option [DMRG_ENABLE_FP80] has been removed. Replace by:\n"
-            "DMRG_ENABLE_80BIT:BOOL=[TRUE|FALSE]")
+    message(FATAL_ERROR "Remove DMRG_ENABLE_FP80 from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
 endif()
+
 if(DEFINED DMRG_ENABLE_CX80)
-    message(FATAL_ERROR "The option [DMRG_ENABLE_CX80] has been removed. Replace by:\n"
-            "DMRG_ENABLE_80BIT:BOOL=[TRUE|FALSE]")
+    message(FATAL_ERROR "Remove DMRG_ENABLE_CX80 from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
 endif()
+
+if(DEFINED DMRG_ENABLE_128BIT)
+    message(FATAL_ERROR "Remove DMRG_ENABLE_128BIT from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
+endif()
+
 if(DEFINED DMRG_ENABLE_FP128)
-    message(FATAL_ERROR "The option [DMRG_ENABLE_FP128] has been removed. Replace by:\n"
-            "DMRG_ENABLE_128BIT:BOOL=[TRUE|FALSE]")
+    message(FATAL_ERROR "Remove DMRG_ENABLE_FP128 from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
 endif()
+
 if(DEFINED DMRG_ENABLE_CX128)
-    message(FATAL_ERROR "The option [DMRG_ENABLE_CX128] has been removed. Replace by:\n"
-            "DMRG_ENABLE_128BIT:BOOL=[TRUE|FALSE]")
+    message(FATAL_ERROR "Remove DMRG_ENABLE_CX128 from the cache. Use DMRG_NOMINAL_PRECISION instead. Reconfigure with --fresh to clear stale options.")
 endif()
 
 if(DMRG_DOWNLOAD_METHOD)

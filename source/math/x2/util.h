@@ -12,7 +12,7 @@ namespace x2 {
 
         if(n == 0) return RealScalar{0};
 
-        using RealAcc = std::conditional_t<sizeof(RealScalar) <= sizeof(double), long double, fp128>;
+        using RealAcc = RealHi;
         RealAcc sum   = RealAcc{0};
 
 #pragma omp parallel for reduction(+ : sum) schedule(static)
@@ -70,12 +70,12 @@ namespace x2_detail {
             const Scalar bb = sum - a;
             err             = (a - (sum - bb)) + (b - bb);
         } else {
-            using Real = RealT<Scalar>;
-            Real sum_r, err_r;
-            Real sum_i, err_i;
+            using RealScalar = RealT<Scalar>;
+            RealScalar sum_r, err_r;
+            RealScalar sum_i, err_i;
 
-            add_with_residual<Real>(std::real(a), std::real(b), sum_r, err_r);
-            add_with_residual<Real>(std::imag(a), std::imag(b), sum_i, err_i);
+            add_with_residual<RealScalar>(std::real(a), std::real(b), sum_r, err_r);
+            add_with_residual<RealScalar>(std::imag(a), std::imag(b), sum_i, err_i);
 
             sum = Scalar{sum_r, sum_i};
             err = Scalar{err_r, err_i};
@@ -92,24 +92,24 @@ namespace x2_detail {
             // We compute the exact residual from:
             //   ar*br - ai*bi  and  ar*bi + ai*br
             // using std::fma for multiplication residuals and add_with_residual for the add/sub residual.
-            using Real = RealT<Scalar>;
+            using RealScalar = RealT<Scalar>;
 
-            const Real ar = std::real(a);
-            const Real ai = std::imag(a);
-            const Real br = std::real(b);
-            const Real bi = std::imag(b);
+            const RealScalar ar = std::real(a);
+            const RealScalar ai = std::imag(a);
+            const RealScalar br = std::real(b);
+            const RealScalar bi = std::imag(b);
 
             // Rounded partial products (hi parts)
-            const Real p1r = ar * br; // ar*br
-            const Real p2r = ai * bi; // ai*bi
-            const Real p1i = ar * bi; // ar*bi
-            const Real p2i = ai * br; // ai*br
+            const RealScalar p1r = ar * br; // ar*br
+            const RealScalar p2r = ai * bi; // ai*bi
+            const RealScalar p1i = ar * bi; // ar*bi
+            const RealScalar p2i = ai * br; // ai*br
 
             // Exact residuals of the multiplications via fma (lo parts)
-            const Real p1r_err = std::fma(ar, br, -p1r);
-            const Real p2r_err = std::fma(ai, bi, -p2r);
-            const Real p1i_err = std::fma(ar, bi, -p1i);
-            const Real p2i_err = std::fma(ai, br, -p2i);
+            const RealScalar p1r_err = std::fma(ar, br, -p1r);
+            const RealScalar p2r_err = std::fma(ai, bi, -p2r);
+            const RealScalar p1i_err = std::fma(ar, bi, -p1i);
+            const RealScalar p2i_err = std::fma(ai, br, -p2i);
 
             // Form the rounded "sum" the same way as the standard complex formula:
             //   real: p1r - p2r
@@ -122,17 +122,17 @@ namespace x2_detail {
             add_with_residual<Scalar>(x, y, sum_hi, sum_add_err);
 
             // sum_hi is our rounded reconstruction; p is the actual rounded product we were given.
-            const Real delta_r = std::real(sum_hi) - std::real(p);
-            const Real delta_i = std::imag(sum_hi) - std::imag(p);
+            const RealScalar delta_r = std::real(sum_hi) - std::real(p);
+            const RealScalar delta_i = std::imag(sum_hi) - std::imag(p);
 
             // Combine all low parts:
             // exact(a*b) = (sum_hi + sum_add_err) + mult_err_terms
             // residual   = exact(a*b) - p
-            const Real mult_err_r = p1r_err - p2r_err;
-            const Real mult_err_i = p1i_err + p2i_err;
+            const RealScalar mult_err_r = p1r_err - p2r_err;
+            const RealScalar mult_err_i = p1i_err + p2i_err;
 
-            const Real err_r = delta_r + std::real(sum_add_err) + mult_err_r;
-            const Real err_i = delta_i + std::imag(sum_add_err) + mult_err_i;
+            const RealScalar err_r = delta_r + std::real(sum_add_err) + mult_err_r;
+            const RealScalar err_i = delta_i + std::imag(sum_add_err) + mult_err_i;
 
             return Scalar{err_r, err_i};
         }

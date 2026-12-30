@@ -3,6 +3,7 @@
 #include "debug/exceptions.h"
 #include "tools/common/log.h"
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -21,8 +22,9 @@ class Loader {
     template<typename T>
     void load_parameter(const std::string &param_name, T &param_value) {
         try {
-            T new_value = find_parameter<T>(param_name);
-            param_value = new_value;
+            auto new_value = find_parameter<T>(param_name);
+            if(!new_value) throw except::range_error("Config file does not specify the requested parameter: [{}]", param_name);
+            param_value = *new_value;
             if constexpr(std::is_enum_v<T>) {
                 if constexpr(enum_is_bitflag_v<T>)
                     tools::log->debug("Loaded parameter: {:<64} = {:<20}", param_name, flag2str(param_value));
@@ -80,15 +82,16 @@ class Loader {
         }
     }
 
+    public:
+    // Missing keys return nullopt. Invalid values propagate to callers that require strict parsing.
     template<typename T>
-    [[nodiscard]] T find_parameter(std::string param_requested) {
+    [[nodiscard]] std::optional<T> find_parameter(std::string param_requested) {
         param_requested = remove_spaces(param_requested);
         std::transform(param_requested.begin(), param_requested.end(), param_requested.begin(), ::tolower);
         try {
-            if(param_map.find(param_requested) != param_map.end()) {
-                return parse_param<T>(param_map[param_requested], param_requested);
-            } else
-                throw except::range_error("Config file does not specify the requested parameter: [{}]", param_requested);
+            const auto it = param_map.find(param_requested);
+            if(it == param_map.end()) return std::nullopt;
+            return parse_param<T>(it->second, param_requested);
         } catch(std::range_error &ex) { throw std::runtime_error(ex.what()); } catch(std::exception &ex) {
             throw except::runtime_error("Error parsing the requested parameter: [{}]: {}", param_requested, ex.what());
         }

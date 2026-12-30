@@ -24,7 +24,7 @@ template<typename Scalar>
 class MpoSite {
     public:
     using RealScalar = decltype(std::real(std::declval<Scalar>()));
-    using QuadScalar = std::conditional_t<sfinae::is_std_complex_v<Scalar>, cxX, fpX>;
+    using ScalarHi = HigherPrecision<Scalar>;
     using TableMap   = std::map<std::string, std::any>;
     const ModelType model_type;
     bool            all_mpo_parameters_have_been_set = false;
@@ -51,14 +51,15 @@ class MpoSite {
     std::array<long, 4>                     extent4{}; /*!< Extent of pauli matrices in a rank-4 tensor */
     std::array<long, 2>                     extent2{}; /*!< Extent of pauli matrices in a rank-2 tensor */
     Eigen::Tensor<Scalar, 4>                mpo_internal;
-    Eigen::Tensor<QuadScalar, 4>            mpo_internal_q;
+    struct NoExtraMpo {};
+    [[no_unique_address]] std::conditional_t<std::same_as<Scalar, ScalarHi>, NoExtraMpo, Eigen::Tensor<ScalarHi, 4>> mpo_internal_hi;
     std::optional<Eigen::Tensor<Scalar, 4>> mpo_squared               = std::nullopt;
     double                                  global_energy_upper_bound = 100.0;
     double                                  local_energy_upper_bound  = 0.0;
 
     virtual Eigen::Tensor<Scalar, 4>     get_mpo(Scalar energy_shift_per_site, std::optional<std::vector<size_t>> nbody = std::nullopt,
                                                  std::optional<std::vector<size_t>> skip = std::nullopt) const = 0;
-    virtual Eigen::Tensor<QuadScalar, 4> get_mpo_q(Scalar energy_shift_per_site, std::optional<std::vector<size_t>> nbody = std::nullopt,
+    virtual Eigen::Tensor<ScalarHi, 4> get_mpo_hi(Scalar energy_shift_per_site, std::optional<std::vector<size_t>> nbody = std::nullopt,
                                                    std::optional<std::vector<size_t>> skip = std::nullopt) const;
 
     template<typename T>
@@ -75,7 +76,7 @@ class MpoSite {
     virtual ~MpoSite() = default;
 
     void build_mpo();
-    void build_mpo_q();
+    void build_mpo_hi();
     void set_position(size_t new_pos);
     void assert_validity() const;
     void set_energy_shift_mpo(Scalar site_energy);
@@ -103,13 +104,13 @@ class MpoSite {
     [[nodiscard]] bool                                has_mpo_squared() const;
     [[nodiscard]] Eigen::Tensor<Scalar, 4>            get_mpo_squared(const Eigen::Tensor<Scalar, 4> &mpo) const;
     [[nodiscard]] const Eigen::Tensor<Scalar, 4>     &MPO() const;
-    [[nodiscard]] const Eigen::Tensor<QuadScalar, 4> &MPO_q() const;
+    [[nodiscard]] const Eigen::Tensor<ScalarHi, 4> &MPO_hi() const;
     [[nodiscard]] Eigen::Tensor<Scalar, 4>            MPO_energy_shifted_view(Scalar energy_shift_per_site) const;
-    [[nodiscard]] Eigen::Tensor<QuadScalar, 4>        MPO_energy_shifted_view_q(Scalar energy_shift_per_site) const;
+    [[nodiscard]] Eigen::Tensor<ScalarHi, 4>        MPO_energy_shifted_view_hi(Scalar energy_shift_per_site) const;
     [[nodiscard]] Eigen::Tensor<Scalar, 4>            MPO2_energy_shifted_view(Scalar energy_shift_per_site) const;
     [[nodiscard]] Eigen::Tensor<Scalar, 4>            MPO_nbody_view(std::optional<std::vector<size_t>> nbody,
                                                                      std::optional<std::vector<size_t>> skip = std::nullopt) const;
-    [[nodiscard]] Eigen::Tensor<QuadScalar, 4>        MPO_nbody_view_q(std::optional<std::vector<size_t>> nbody,
+    [[nodiscard]] Eigen::Tensor<ScalarHi, 4>        MPO_nbody_view_hi(std::optional<std::vector<size_t>> nbody,
                                                                        std::optional<std::vector<size_t>> skip = std::nullopt) const;
 
     [[nodiscard]] const Eigen::Tensor<Scalar, 4> &MPO2() const;
@@ -176,7 +177,7 @@ class MpoSite {
 
             // 3) Force rebuild of MPO in the new precision
             mpo_new->build_mpo();
-            mpo_new->build_mpo_q();
+            mpo_new->build_mpo_hi();
             mpo_new->build_mpo_squared();
 
             mpo_new->assert_validity();
@@ -186,8 +187,8 @@ class MpoSite {
 
     template<typename T>
     [[nodiscard]] decltype(auto) MPO_as() const {
-        if constexpr(sfinae::is_quadruple_prec_v<T>) {
-            return tenx::asScalarType<T>(MPO_q());
+        if constexpr(std::same_as<T, ScalarHi> && !std::same_as<T, Scalar>) {
+            return tenx::asScalarType<T>(MPO_hi());
         } else {
             return tenx::asScalarType<T>(MPO());
         }
@@ -195,8 +196,8 @@ class MpoSite {
 
     template<typename T>
     [[nodiscard]] Eigen::Tensor<T, 4> MPO_energy_shifted_view_as(Scalar energy_shift_per_site) const {
-        if constexpr(sfinae::is_quadruple_prec_v<T>) {
-            return tenx::asScalarType<T>(MPO_energy_shifted_view_q(energy_shift_per_site));
+        if constexpr(std::same_as<T, ScalarHi> && !std::same_as<T, Scalar>) {
+            return tenx::asScalarType<T>(MPO_energy_shifted_view_hi(energy_shift_per_site));
         } else {
             return tenx::asScalarType<T>(MPO_energy_shifted_view(energy_shift_per_site));
         }
@@ -205,8 +206,8 @@ class MpoSite {
     template<typename T>
     [[nodiscard]] Eigen::Tensor<T, 4> MPO_nbody_view_as(std::optional<std::vector<size_t>> nbody,
                                                         std::optional<std::vector<size_t>> skip = std::nullopt) const {
-        if constexpr(sfinae::is_quadruple_prec_v<T>) {
-            return tenx::asScalarType<T>(MPO_nbody_view_q(nbody, skip));
+        if constexpr(std::same_as<T, ScalarHi> && !std::same_as<T, Scalar>) {
+            return tenx::asScalarType<T>(MPO_nbody_view_hi(nbody, skip));
         } else {
             return tenx::asScalarType<T>(MPO_nbody_view(nbody, skip));
         }
@@ -225,8 +226,8 @@ class MpoSite {
 
     template<typename T>
     [[nodiscard]] Eigen::Tensor<T, 1> get_MPO_edge_left() const {
-        if constexpr(sfinae::is_quadruple_prec_v<T>) {
-            return tenx::asScalarType<T>(get_MPO_edge_left(mpo_internal_q));
+        if constexpr(std::same_as<T, ScalarHi> && !std::same_as<T, Scalar>) {
+            return tenx::asScalarType<T>(get_MPO_edge_left(mpo_internal_hi));
         } else {
             return tenx::asScalarType<T>(get_MPO_edge_left(mpo_internal));
         }
@@ -234,15 +235,15 @@ class MpoSite {
 
     template<typename T>
     [[nodiscard]] Eigen::Tensor<T, 1> get_MPO_edge_right() const {
-        if constexpr(sfinae::is_quadruple_prec_v<T>) {
-            return tenx::asScalarType<T>(get_MPO_edge_right(mpo_internal_q));
+        if constexpr(std::same_as<T, ScalarHi> && !std::same_as<T, Scalar>) {
+            return tenx::asScalarType<T>(get_MPO_edge_right(mpo_internal_hi));
         } else {
             return tenx::asScalarType<T>(get_MPO_edge_right(mpo_internal));
         }
     }
 
-    [[nodiscard]] Eigen::Tensor<QuadScalar, 1> get_MPO_edge_left_q() const;
-    [[nodiscard]] Eigen::Tensor<QuadScalar, 1> get_MPO_edge_right_q() const;
+    [[nodiscard]] Eigen::Tensor<ScalarHi, 1> get_MPO_edge_left_hi() const;
+    [[nodiscard]] Eigen::Tensor<ScalarHi, 1> get_MPO_edge_right_hi() const;
 
     template<typename T>
     [[nodiscard]] Eigen::Tensor<T, 1> get_MPO2_edge_left() const;

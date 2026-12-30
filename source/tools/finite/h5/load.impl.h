@@ -35,7 +35,7 @@ void tools::finite::h5::load::simulation(const h5pp::File &h5file, std::string_v
             tensors = TensorsFinite<Scalar>(algo_type, settings::model::model_type, settings::model::model_size, 0);
             tools::common::h5::load::initial_state_attrs(h5file, state_prefix, settings::state::init::initial_pattern);
             tensors.initialize_state(ResetReason::INIT, settings::state::init::initial_state,
-                                     tools::finite::mps::StateInitConfig{.type             = settings::state::init::initial_type,
+                                     tools::finite::mps::StateInitConfig{.domain             = settings::state::init::initial_domain,
                                                                          .axis             = settings::state::init::initial_axis,
                                                                          .use_eigenspinors = settings::state::init::use_eigenspinors,
                                                                          .bond_lim         = status.bond_lim,

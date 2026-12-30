@@ -1,0 +1,15 @@
+namespace rnd {
+#if !@SCALAR_IS_COMPLEX@
+template @SCALAR@ uniform(@SCALAR@, @SCALAR@);
+template @SCALAR@ normal(@SCALAR@, @SCALAR@);
+template @SCALAR@ log_normal(@SCALAR@, @SCALAR@);
+template void shuffle(std::vector<@SCALAR@> &);
+#endif
+
+template @SCALAR@ random<@SCALAR@>(dist, @SCALAR@, @SCALAR@);
+template @SCALAR@ random<@SCALAR@>(std::string_view, @SCALAR@, @SCALAR@);
+template std::vector<@SCALAR@> random<@SCALAR@>(dist, @SCALAR@, @SCALAR@, size_t);
+template std::vector<@SCALAR@> random<@SCALAR@>(dist, @SCALAR@, @SCALAR@, const std::vector<@SCALAR@> &);
+template std::vector<@SCALAR@> random<@SCALAR@>(std::string_view, @SCALAR@, @SCALAR@, size_t);
+template std::vector<@SCALAR@> random<@SCALAR@>(std::string_view, @SCALAR@, @SCALAR@, const std::vector<@SCALAR@> &);
+}

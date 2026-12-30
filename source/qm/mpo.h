@@ -38,7 +38,7 @@ namespace qm::mpo {
 
     template<typename Scalar>
     std::tuple<std::vector<Eigen::Tensor<Scalar, 4>>, Eigen::Tensor<Scalar, 3>, Eigen::Tensor<Scalar, 3>>
-        sum_of_pauli_mpo(const std::vector<Eigen::MatrixXcd> &paulimatrices, size_t sites, RandomizerMode mode);
+        sum_of_pauli_mpo(const std::vector<Eigen::Matrix<Cplx, Eigen::Dynamic, Eigen::Dynamic>> &paulimatrices, size_t sites, RandomizerMode mode);
 
     template<typename Scalar>
     std::tuple<std::vector<Eigen::Tensor<Scalar, 4>>, Eigen::Tensor<Scalar, 3>, Eigen::Tensor<Scalar, 3>>

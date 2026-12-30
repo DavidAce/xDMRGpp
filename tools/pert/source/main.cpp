@@ -29,7 +29,7 @@ struct spins {
 };
 
 int main() {
-    using scalar_t = cx64;
+    using scalar_t = Cplx;
     tools::log                       = tools::Logger::setLogger("pert", 2, true);
     settings::threading::num_threads = 8; // omp_get_max_threads();
     settings::configure_threads();
@@ -126,7 +126,7 @@ int main() {
             auto mposEne_pert = model_pert.get_mpo_tensors(0.0, MposWithEdges::ON);
             auto ene_pert     = tools::finite::measure::expectation_value<scalar_t>(state_pert, state_pert, mposEne_pert);
 
-            for(const auto &mpo : model_pert.MPO) mpo->set_energy_shift_mpo(cx64(std::real(ene_pert) / static_cast<double>(model_size), 0.0));
+            for(const auto &mpo : model_pert.MPO) mpo->set_energy_shift_mpo(scalar_t(std::real(ene_pert) / static_cast<Real>(model_size), 0));
             for(auto &mpo : model_pert.MPO) { mpo->set_parity_shift_mpo_squared(spinZ > 0 ? 1 : -1, "z"); }
 
             model_pert.clear_cache();

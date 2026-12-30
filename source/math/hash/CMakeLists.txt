@@ -3,7 +3,7 @@ add_source_target(xdmrg++-math-hash
         INST_TEMPLATE_FILES
         hash.inst.cpp.in
         INST_SCALARS
-        ${DMRG_ENABLED_SCALARS}
+        ${DMRG_NOMINAL_SCALARS}
 
         OBJECT_LINK_LIBRARIES
         xdmrg++-deps xdmrg++-flags

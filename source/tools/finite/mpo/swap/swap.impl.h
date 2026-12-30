@@ -8,7 +8,6 @@
 #include "tensors/site/mpo/MpoSite.h"
 #include "tid/tid.h"
 
-using tools::finite::mpo::Real;
 template<typename Scalar>
 std::pair<Eigen::Tensor<Scalar, 4>, Eigen::Tensor<Scalar, 4>> tools::finite::mpo::swap_mpo(const Eigen::Tensor<Scalar, 4> &mpoL,
                                                                                            const Eigen::Tensor<Scalar, 4> &mpoR) {

@@ -3,7 +3,7 @@
 #include "config/enums/AlgorithmStop.h"
 #include "config/enums/AlgorithmType.h"
 #include "config/enums/StateInit.h"
-#include "config/enums/StateInitType.h"
+#include "config/enums/ScalarDomain.h"
 #include "config/enums/StorageEvent.h"
 #include "config/enums/StoragePolicy.h"
 #include "config/settings.h"
@@ -222,7 +222,7 @@ namespace tools::common::h5 {
         h5file.group(state_prefix).create();
         // Save the initial state pattern (rather than the MPS itself) and the initial state type
         h5file.attribute(state_prefix, "initial_state").write(enum2sv(settings::state::init::initial_state));
-        h5file.attribute(state_prefix, "initial_type").write(enum2sv(settings::state::init::initial_type));
+        h5file.attribute(state_prefix, "initial_domain").write(enum2sv(settings::state::init::initial_domain));
         h5file.attribute(state_prefix, "initial_axis").write(settings::state::init::initial_axis);
         h5file.attribute(state_prefix, "target_axis").write(settings::state::sector::target_axis);
         if(!settings::state::init::initial_pattern.empty()) { h5file.attribute(state_prefix, "initial_pattern").write(settings::state::init::initial_pattern); }
