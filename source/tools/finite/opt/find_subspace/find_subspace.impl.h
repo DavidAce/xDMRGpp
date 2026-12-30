@@ -22,6 +22,7 @@
 #include "tools/common/contraction/matrix_vector_product.h"
 #include "tools/common/log.h"
 #include "tools/finite/measure/hamiltonian.h"
+#include "tools/finite/opt/launch_eigsolver.h"
 #include "tools/finite/opt/opt-internal.h"
 #include "tools/finite/opt/report.h"
 #include "tools/finite/opt_meta.h"
@@ -29,6 +30,8 @@
 //
 #include <Eigen/QR>
 #include <general/sfinae.h>
+#include <grit/grit.h>
+#include <limits>
 #include <primme/primme.h>
 
 namespace tools::finite::opt::internal::subspace {
@@ -64,9 +67,58 @@ inline std::vector<int> subspace::generate_nev_list(int rows) {
 }
 
 template<typename T, typename Scalar>
+std::pair<MatrixType<T>, VectorReal<T>> subspace::find_subspace_grit(const TensorsFinite<Scalar> &tensors, const Eigen::Tensor<T, 3> &initial_mps,
+                                                                     RealScalar<Scalar> eigval_shift,
+                                                                    const OptMeta &meta, reports::subs_log<Scalar> &slog) {
+    using R = RealScalar<T>;
+    auto t_iter = tid::tic_scope("grit-subspace");
+    const auto  initial_vec = Eigen::Map<const VectorType<T>>(initial_mps.data(), initial_mps.size());
+    const auto &mpos        = tensors.get_model().get_mpo_active();
+    const auto &enve        = tensors.get_edges().get_ene_active();
+    auto        hamiltonian = MatVecMPOS<T>(mpos, enve);
+
+    // GRIT targets the smallest magnitude of H - shift I.
+    auto op = grit::matvec<T>(hamiltonian.get_size(), [&](const Eigen::Ref<const MatrixType<T>> &X) {
+        auto Y = hamiltonian.MultAX(X);
+        Y -= eigval_shift * X;
+        return Y;
+    });
+
+    grit::standard::gdplusk<T> solver(op);
+    auto size       = safe_cast<Eigen::Index>(initial_vec.size());
+    auto nev        = std::min(size, safe_cast<Eigen::Index>(settings::solvers::eig::max_subspace_size));
+    auto block_size = meta.eigs_blk.value_or(settings::solvers::eig::blk_min);
+    auto ncv        = std::max<Eigen::Index>(meta.eigs_ncv.value_or(0), 2 * nev);
+    solver.set_initial_guess(initial_vec);
+    solver.config.nev                       = nev;
+    solver.config.ncv                       = get_grit_valid_ncv(size, nev, ncv, block_size);
+    solver.config.block_size                = block_size;
+    solver.config.ritz                      = grit::Ritz::SM;
+    solver.config.abstol                    = std::max(static_cast<R>(meta.eigs_abstol.value_or(settings::solvers::eig::abstol_min)),
+                                                       std::numeric_limits<R>::epsilon());
+    solver.config.max_iters                 = nev * settings::solvers::eig::iter_max;
+    solver.config.use_refined_rayleigh_ritz = true;
+    solver.run();
+
+    auto result = solver.get_result();
+    if(result.eigVecs().cols() == 0) throw except::runtime_error("GRIT returned no subspace eigenvectors");
+    auto eigvecs = result.eigVecs().colwise().normalized().eval();
+    auto eigvals = (result.eigVal().array() + eigval_shift).matrix().eval();
+    VectorReal<T> overlaps = (initial_vec.adjoint() * eigvecs).cwiseAbs().real();
+    slog.subs_add_entry(nev, overlaps.maxCoeff(), overlaps.minCoeff(), R{1} - overlaps.squaredNorm(), static_cast<double>(result.time()), 0, 0,
+                        result.outer_iter(), result.num_matvecs_total(), result.num_precond_total());
+    return {std::move(eigvecs), std::move(eigvals)};
+}
+
+template<typename T, typename Scalar>
 std::vector<opt_mps<Scalar>> subspace::find_subspace(const TensorsFinite<Scalar> &tensors, const OptMeta &meta, reports::subs_log<Scalar> &slog) {
     const auto &state = tensors.get_state();
     const auto &model = tensors.get_model();
+    const auto &multisite_mps = state.template get_multisite_mps<Scalar>();
+    if constexpr(sfinae::is_std_complex_v<T>) {
+        if(tensors.is_real() && tenx::isApproxReal(multisite_mps, settings::numeric::imag_tolerance<RealScalar<Scalar>>()))
+            return find_subspace<RealScalar<T>>(tensors, meta, slog);
+    }
     tools::log->trace("find_subspace ...");
     auto t_find = tid::tic_scope("find");
 
@@ -80,6 +132,7 @@ std::vector<opt_mps<Scalar>> subspace::find_subspace(const TensorsFinite<Scalar>
     using MatrixT = MatrixType<T>;
     static_assert(std::is_same_v<R, RealScalar<Scalar>>);
 
+    const auto &initial = tenx::asScalarType<T>(multisite_mps);
     MatrixT eigvecs;
     VectorR eigvals;
     // Determine the eigval target (shift)
@@ -130,33 +183,18 @@ std::vector<opt_mps<Scalar>> subspace::find_subspace(const TensorsFinite<Scalar>
         }
     }
 
-    // If the mps is small enough you can afford full diag.
+    // For small effective Hamiltonians, diagonalize the full matrix.
     if(tensors.state->active_problem_size() <= settings::solvers::eig::max_size) {
-        std::tie(eigvecs, eigvals) = find_subspace_lapack<T>(tensors, slog);
+        std::tie(eigvecs, eigvals) = find_subspace_dense<T>(tensors, initial, slog);
+    } else if(meta.eigs_lib.empty() or eig::StringToLib(meta.eigs_lib) == eig::Lib::GRIT) {
+        std::tie(eigvecs, eigvals) = find_subspace_grit<T>(tensors, initial, eigval_target, meta, slog);
+    } else if constexpr(sfinae::is_single_prec_v<T> or sfinae::is_double_prec_v<T>) {
+        std::tie(eigvecs, eigvals) = find_subspace_primme<T>(tensors, initial, eigval_target, meta, slog);
     } else {
-        // {
-        // auto [eigvecs_test, eigvals_test] = find_subspace_lapack<Scalar>(tensors);
-        // fmt::print("primme eigvals\n");
-        // for(auto &&[idx, eigv] : iter::enumerate(eigvals_test)) { fmt::print("idx {:3} | {:.16f}\n", idx, eigv); }
-        // }
-        std::tie(eigvecs, eigvals) = find_subspace_primme<T>(tensors, eigval_target, meta, slog);
-
-        // fmt::print("primme eigvals\n");
-        // for(auto &&[idx, eigv] : iter::enumerate(eigvals)) { fmt::print("idx {:3} | {:.16f}\n", idx, eigv); }
+        throw except::runtime_error("Subspace optimization requires GRIT at extended precision");
     }
-    /* clang-format off */
-    // tools::log->trace("Eigval range         : {:.16f} --> {:.16f}", fp(eigvals.minCoeff()), fp(eigvals.maxCoeff()));
-    // tools::log->trace("Energy range         : {:.16f} --> {:.16f}", fp(eigvals.minCoeff() + model.get_energy_shift_mpo()), fp(eigvals.maxCoeff() + model.get_energy_shift_mpo()));
-    /* clang-format on */
     slog.print_subs_report();
-    if constexpr(sfinae::is_std_complex_v<T>) {
-        [[maybe_unused]] auto angles = tenx::subtract_phase(eigvecs);
-        R                     trunc  = eigvecs.imag().cwiseAbs().sum();
-        if(num::gt(trunc, 1e-12)) tools::log->warn("truncating imag of eigvecs, sum: {:.3e}", trunc);
-        eigvecs = eigvecs.real();
-    }
-    const auto &multisite_mps = state.template get_multisite_mps<T>();
-    const auto  multisite_vec = Eigen::Map<const VectorT>(multisite_mps.data(), multisite_mps.size());
+    const auto multisite_vec = Eigen::Map<const VectorT>(initial.data(), initial.size());
     R           energy_shift  = static_cast<R>(std::real(model.get_energy_shift_mpo()));
     VectorR     overlaps      = (multisite_vec.adjoint() * eigvecs).cwiseAbs().real();
 
@@ -179,7 +217,7 @@ std::vector<opt_mps<Scalar>> subspace::find_subspace(const TensorsFinite<Scalar>
         subspace.back().set_eigs_idx(idx);
         subspace.back().set_eigs_eigval(eigvals(idx));
         subspace.back().set_eigs_ritz(enum2sv(meta.optRitz));
-        subspace.back().set_eigs_type(enum2sv(meta.optType));
+        subspace.back().set_eigs_type(eig::TypeToString(eig::ScalarToType<T>()));
         subspace.back().set_optsolver(meta.optSolver);
         subspace.back().set_optalgo(meta.optAlgo);
         subspace.back().set_opttype(meta.optType);
@@ -209,8 +247,8 @@ std::pair<MatrixType<T>, VectorReal<T>> subspace::find_subspace_part(const Tenso
     Eigen::Map<const VectorT> multisite_vector(multisite_mps.data(), multisite_mps.size());
     const auto                problem_size = multisite_mps.size();
 
-    // Mutable initial mps vector used for initial guess in arpack
-    Eigen::Tensor<T, 3> init = tensors.state->template get_multisite_mps<T>();
+    // The solver can overwrite its initial guess. Keep the original MPS for the overlap calculation.
+    Eigen::Tensor<T, 3> init = multisite_mps;
 
     // Get the local effective Hamiltonian as a matrix
     const auto &effective_hamiltonian = tensors.template get_effective_hamiltonian<T>();
@@ -356,10 +394,11 @@ void convTestFun([[maybe_unused]] double *eval, [[maybe_unused]] void *evec, dou
 }
 
 template<typename T, typename Scalar>
-std::pair<MatrixType<T>, VectorReal<T>> subspace::find_subspace_primme(const TensorsFinite<Scalar> &tensors, RealScalar<Scalar> eigval_shift,
+std::pair<MatrixType<T>, VectorReal<T>> subspace::find_subspace_primme(const TensorsFinite<Scalar> &tensors, const Eigen::Tensor<T, 3> &initial_mps,
+                                                                       RealScalar<Scalar> eigval_shift,
                                                                        const OptMeta &meta, reports::subs_log<Scalar> &slog) {
     tools::log->trace("find_subspace_primme: ritz {} | target eigval {:.16f} | subspace tolerance {:.3e} | type {}", enum2sv(meta.optRitz), eigval_shift,
-                      meta.subspace_tol.value_or(1e-10), sfinae::type_name<Scalar>());
+                      meta.subspace_tol.value_or(1e-10), sfinae::type_name<T>());
     auto t_iter = tid::tic_scope("part");
     using tools::finite::opt::MatrixType;
     using tools::finite::opt::RealScalar;
@@ -370,11 +409,10 @@ std::pair<MatrixType<T>, VectorReal<T>> subspace::find_subspace_primme(const Ten
     using VectorT = VectorType<T>;
     using MatrixT = MatrixType<T>;
     // Initial mps and a vector map
-    const auto &initial_mps = tensors.state->template get_multisite_mps<T>();
     const auto  initial_vec = Eigen::Map<const VectorT>(initial_mps.data(), initial_mps.size());
 
-    // Mutable initial mps vector used for initial guess
-    Eigen::Tensor<T, 3> init = tensors.state->template get_multisite_mps<T>();
+    // PRIMME requires a mutable initial guess.
+    Eigen::Tensor<T, 3> init = initial_mps;
 
     // Get the local effective Hamiltonian in mps/mpo form
     const auto &mpos          = tensors.get_model().get_mpo_active();
@@ -398,12 +436,8 @@ std::pair<MatrixType<T>, VectorReal<T>> subspace::find_subspace_primme(const Ten
     config.primme_locking     = 1;
     config.loglevel           = 2;
     config.subspace_tol       = meta.optAlgo == OptAlgo::DMRG_X ? 1.0 - 1.0 / std::sqrt(2.0) : meta.subspace_tol;
-    config.primme_convTestFun = convTestFun<Scalar>;
+    config.primme_convTestFun = convTestFun<T>;
     config.primme_method      = eig::PrimmeMethod::PRIMME_DEFAULT_MIN_TIME;
-    // if(initial_mps.size() <= settings::solvers::eig::max_size_shift_invert) {
-    // Instead of doing shift invert, we can simply set the jacobi block size equal to the matrix size
-    // config.jcbMaxBlockSize = settings::solvers::eig::max_size_shift_invert;
-    // }
 
     if(initial_mps.size() <= settings::solvers::eig::max_size_shift_invert) {
         hamiltonian.factorization  = eig::Factorization::LU;
@@ -528,21 +562,24 @@ std::pair<MatrixType<T>, VectorReal<T>> subspace::find_subspace_primme(const Ten
 }
 
 //
-// template std::pair<MatrixType<fp64>, VectorReal<fp64>> subspace::find_subspace_primme<fp64>(const TensorsFinite<fp64> &tensors, double eigval_target,
-//                                                                                             const OptMeta &meta, reports::subs_log<fp64> &slog);
-// template std::pair<MatrixType<fp64>, VectorReal<fp64>> subspace::find_subspace_primme<fp64>(const TensorsFinite<cx64> &tensors, double eigval_target,
-//                                                                                             const OptMeta &meta, reports::subs_log<cx64> &slog);
-// template std::pair<MatrixType<cx64>, VectorReal<cx64>> subspace::find_subspace_primme<cx64>(const TensorsFinite<cx64> &tensors, double eigval_target,
-//                                                                                             const OptMeta &meta, reports::subs_log<cx64> &slog);
 
 template<typename T, typename Scalar>
-std::pair<MatrixType<T>, VectorReal<T>> subspace::find_subspace_lapack(const TensorsFinite<Scalar> &tensors, reports::subs_log<Scalar> &slog) {
-    tools::log->trace("find_subspace_lapack");
+std::pair<MatrixType<T>, VectorReal<T>> subspace::find_subspace_dense(const TensorsFinite<Scalar> &tensors, const Eigen::Tensor<T, 3> &initial_mps, reports::subs_log<Scalar> &slog) {
+    tools::log->trace("find_subspace_dense");
     auto t_full = tid::tic_scope("full");
     using R     = RealScalar<T>;
     static_assert(std::is_same_v<R, RealScalar<Scalar>>);
-    // Generate the Hamiltonian matrix
-    auto effective_hamiltonian = tensors.template get_effective_hamiltonian<T>();
+    // The caches hold the native scalar type. Contract real inputs directly into the solver's work matrix.
+    auto effective_hamiltonian = [&]() {
+        if constexpr(std::is_same_v<T, Scalar>) {
+            return tensors.template get_effective_hamiltonian<Scalar>();
+        } else {
+            auto t_ham = tid::tic_scope("ham");
+            const auto &mpo = tensors.template get_multisite_mpo<Scalar>();
+            const auto env = tensors.get_multisite_env_ene_block();
+            return contract_mpo_env<T>(tenx::asScalarType<T>(mpo), tenx::asScalarType<T>(env.L), tenx::asScalarType<T>(env.R));
+        }
+    }();
 
     // Create a solver and diagonalize the local effective Hamiltonian
     eig::solver solver;
@@ -550,8 +587,7 @@ std::pair<MatrixType<T>, VectorReal<T>> subspace::find_subspace_lapack(const Ten
 
     tools::log->debug("Finished eigensolver -- reason: Full diagonalization");
 
-    const auto &multisite_mps = tensors.state->template get_multisite_mps<T>();
-    const auto  multisite_vec = Eigen::Map<const VectorType<T>>(multisite_mps.data(), multisite_mps.size());
+    const auto multisite_vec = Eigen::Map<const VectorType<T>>(initial_mps.data(), initial_mps.size());
 
     auto          eigvals  = eig::view::get_eigvals<R>(solver.result);
     auto          eigvecs  = eig::view::get_eigvecs<T>(solver.result);

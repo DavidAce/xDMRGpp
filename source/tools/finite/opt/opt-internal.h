@@ -76,7 +76,15 @@ namespace tools::finite::opt::internal{
 
         template<typename T, typename Scalar>
         std::pair<MatrixType<T>, VectorReal<T>>
-        find_subspace_primme(const TensorsFinite<Scalar> & tensors, RealScalar<Scalar> eigval_shift, const OptMeta & meta, reports::subs_log<Scalar> &slog);
+        find_subspace_grit(const TensorsFinite<Scalar> &tensors, const Eigen::Tensor<T, 3> &initial_mps,
+                           RealScalar<Scalar> eigval_shift, const OptMeta &meta,
+                           reports::subs_log<Scalar> &slog);
+
+        template<typename T, typename Scalar>
+        std::pair<MatrixType<T>, VectorReal<T>>
+        find_subspace_primme(const TensorsFinite<Scalar> &tensors, const Eigen::Tensor<T, 3> &initial_mps,
+                             RealScalar<Scalar> eigval_shift, const OptMeta &meta,
+                             reports::subs_log<Scalar> &slog);
 
 
         template<typename T, typename Scalar>
@@ -86,7 +94,7 @@ namespace tools::finite::opt::internal{
 
         template<typename T, typename Scalar>
         std::pair<MatrixType<T>, VectorReal<T>>
-        find_subspace_lapack(const TensorsFinite<Scalar> & tensors, reports::subs_log<Scalar> &slog);
+        find_subspace_dense(const TensorsFinite<Scalar> & tensors, const Eigen::Tensor<T, 3> &initial_mps, reports::subs_log<Scalar> &slog);
 
         template<typename T, typename Scalar>
         std::vector<opt_mps<Scalar>> find_subspace(const TensorsFinite<Scalar> &tensors, const OptMeta & meta, reports::subs_log<Scalar> &slog);
