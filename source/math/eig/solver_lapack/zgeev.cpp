@@ -12,8 +12,10 @@ int eig::solver::zgeev(cx64 *matrix, size_type L) {
     auto &eigvecsR = result.get_eigvecs<Form::NSYM, Type::CX64, Side::R>();
     auto &eigvecsL = result.get_eigvecs<Form::NSYM, Type::CX64, Side::L>();
     eigvals.resize(safe_cast<size_t>(L));
-    eigvecsR.resize(safe_cast<size_t>(L * L));
-    eigvecsL.resize(safe_cast<size_t>(L * L));
+    if(config.compute_eigvecs == Vecs::ON) {
+        eigvecsR.resize(safe_cast<size_t>(L * L));
+        eigvecsL.resize(safe_cast<size_t>(L * L));
+    }
 
     // int lwork   =  2*2*L;
     // For some reason the recommended lwork from netlib doesn't work. It's better to ask lapack with a query.
@@ -38,8 +40,8 @@ int eig::solver::zgeev(cx64 *matrix, size_type L) {
                               eigvecsR_ptr, Lint, work.data(), lwork, rwork.data());
     auto t_total = std::chrono::high_resolution_clock::now();
     if(info == 0) {
-        result.meta.eigvecsR_found = true;
-        result.meta.eigvecsL_found = true;
+        result.meta.eigvecsR_found = jobz == 'V';
+        result.meta.eigvecsL_found = jobz == 'V';
         result.meta.eigvals_found  = true;
         result.meta.rows           = L;
         result.meta.cols           = L;

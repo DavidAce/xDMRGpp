@@ -12,13 +12,15 @@ int eig::solver::dgeev(fp64 *matrix, size_type L) {
     auto &eigvals_imag = result.eigvals_imag_fp64;
     eigvals_real.resize(safe_cast<size_t>(L));
     eigvals_imag.resize(safe_cast<size_t>(L));
-    std::vector<double> eigvecsR_tmp(safe_cast<size_t>(L * L));
-    std::vector<double> eigvecsL_tmp(safe_cast<size_t>(L * L));
+    const bool compute_vectors = config.compute_eigvecs == Vecs::ON;
+    const auto vector_size = compute_vectors ? safe_cast<size_t>(L * L) : 0;
+    std::vector<double> eigvecsR_tmp(vector_size);
+    std::vector<double> eigvecsL_tmp(vector_size);
 
     int    info = 0;
     int    Lint = safe_cast<int>(L);
     double lwork_query;
-    char   jobz = config.compute_eigvecs == Vecs::ON ? 'V' : 'N';
+    char   jobz = compute_vectors ? 'V' : 'N';
 
     info = DMRG_dgeev_work(LAPACK_COL_MAJOR, jobz, jobz, Lint, matrix, safe_cast<int>(L), eigvals_real.data(), eigvals_imag.data(), eigvecsL_tmp.data(),
                               Lint, eigvecsR_tmp.data(), safe_cast<int>(L), &lwork_query, -1);
@@ -29,8 +31,8 @@ int eig::solver::dgeev(fp64 *matrix, size_type L) {
                               Lint, eigvecsR_tmp.data(), safe_cast<int>(L), work.data(), lwork);
     auto t_total = std::chrono::high_resolution_clock::now();
     if(info == 0) {
-        result.meta.eigvecsR_found = true;
-        result.meta.eigvecsL_found = true;
+        result.meta.eigvecsR_found = compute_vectors;
+        result.meta.eigvecsL_found = compute_vectors;
         result.meta.eigvals_found  = true;
         result.meta.rows           = L;
         result.meta.cols           = L;
@@ -49,38 +51,15 @@ int eig::solver::dgeev(fp64 *matrix, size_type L) {
     auto &eigvecsR = result.eigvecsR_cx64;
     auto &eigvecsL = result.eigvecsL_cx64;
     eigvals.resize(safe_cast<size_t>(L));
-    eigvecsR.resize(safe_cast<size_t>(L * L));
-    eigvecsL.resize(safe_cast<size_t>(L * L));
 
     // Copy eigenvalues
     for(size_t i = 0; i < safe_cast<size_t>(L); i++) eigvals[i] = cx64(eigvals_real[i], eigvals_imag[i]);
     // Release real/imag parts
     eigvals_real.clear();
     eigvals_imag.clear();
-
-    // Copy eigenvectors
-    auto count = 0ul;
-    auto rows  = safe_cast<size_t>(L);
-    auto cols  = safe_cast<size_t>(L);
-    for(size_t i = 0; i < rows; i++) {
-        size_t j = 0;
-        while(j < cols) {
-            if(eigvals_imag[j] == 0.0) {
-                eigvecsR[count] = eigvecsR_tmp[i + j * rows]; //(i,j)
-                eigvecsL[count] = eigvecsL_tmp[i + j * rows]; //(i,j)
-                count++;
-                j++;
-            } else {
-                eigvecsR[count] = cx64(eigvecsR_tmp[i + j * rows], eigvecsR_tmp[i + (j + 1) * rows]);
-                eigvecsL[count] = cx64(eigvecsL_tmp[i + j * rows], eigvecsL_tmp[i + (j + 1) * rows]);
-                count++;
-                eigvecsR[count] = cx64(eigvecsR_tmp[i + j * rows], -eigvecsR_tmp[i + (j + 1) * rows]);
-                eigvecsL[count] = cx64(eigvecsL_tmp[i + j * rows], -eigvecsL_tmp[i + (j + 1) * rows]);
-                count++;
-                j += 2;
-            }
-        }
+    if(compute_vectors) {
+        internal::lapack_interface::unpack_geev_vectors(eigvals, eigvecsR_tmp, eigvecsR);
+        internal::lapack_interface::unpack_geev_vectors(eigvals, eigvecsL_tmp, eigvecsL);
     }
-
     return info;
 }

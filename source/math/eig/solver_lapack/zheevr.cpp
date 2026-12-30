@@ -55,15 +55,15 @@ int eig::solver::zheevr(cx64 *matrix /*!< gets destroyed */, size_type L, char r
     info                       = DMRG_zheevr_work(LAPACK_COL_MAJOR, jobz, range, 'U', lda, matrix, lda, //
                                                      vl, vu, il, iu, 2 * DMRG_dlamch('S'),              //
                                                      &m_found, eigvals.data(), eigvecs.data(),             //
-                                                     ldz, isuppz.data(), lwork_query, lwork, rwork_query, lrwork, iwork_query, liwork);
+                                                     ldz, isuppz.data(), work.data(), lwork, rwork.data(), lrwork, iwork.data(), liwork);
 
     auto t_total = std::chrono::high_resolution_clock::now();
     if(info != 0) throw std::runtime_error("LAPACK zheevr failed with error: " + std::to_string(info));
     eig::log->trace("Found {} eigenvalues", m_found);
     eigvals.resize(safe_cast<size_t>(m_found));
-    eigvecs.resize(safe_cast<size_t>(m_found) * safe_cast<size_t>(ldz));
-    result.meta.eigvecsR_found = true;
-    result.meta.eigvals_found  = true;
+    if(jobz == 'V') eigvecs.resize(safe_cast<size_t>(m_found) * safe_cast<size_t>(ldz));
+    result.meta.eigvecsR_found = jobz == 'V' && m_found > 0;
+    result.meta.eigvals_found  = m_found > 0;
     result.meta.rows           = L;
     result.meta.cols           = m_found;
     result.meta.nev            = m_found;

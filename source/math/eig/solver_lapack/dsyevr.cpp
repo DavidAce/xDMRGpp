@@ -62,9 +62,9 @@ int eig::solver::dsyevr(fp64 *matrix /*!< gets destroyed */, size_type L, char r
     if(info == 0) {
         eig::log->trace("Found {} eigenvalues", m_found);
         eigvals.resize(static_cast<size_t>(m_found));
-        eigvecs.resize(static_cast<size_t>(ldz * m_found));
+        if(jobz == 'V') eigvecs.resize(static_cast<size_t>(ldz * m_found));
         // result.meta.residual_norms = std::vector<double>(2 * DMRG_dlamch('S'), m_found);
-        result.meta.eigvecsR_found = m_found > 0;
+        result.meta.eigvecsR_found = jobz == 'V' && m_found > 0;
         result.meta.eigvals_found  = m_found > 0;
         result.meta.rows           = L;
         result.meta.cols           = m_found;

@@ -49,8 +49,8 @@ int eig::solver::dsyevx(fp64 *matrix, size_type L, char range, int il, int iu, d
     if(info == 0) {
         eig::log->trace("Found {} eigenvalues", m_found);
         eigvals.resize(static_cast<size_t>(m_found));
-        eigvecs.resize(static_cast<size_t>(ldz * m_found));
-        result.meta.eigvecsR_found = config.compute_eigvecs == Vecs::ON;
+        if(jobz == 'V') eigvecs.resize(static_cast<size_t>(ldz * m_found));
+        result.meta.eigvecsR_found = jobz == 'V' && m_found > 0;
         result.meta.eigvals_found  = true;
         result.meta.rows           = L;
         result.meta.cols           = m_found;

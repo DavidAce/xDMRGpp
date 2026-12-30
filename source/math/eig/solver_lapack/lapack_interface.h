@@ -3,6 +3,7 @@
 #include "math/lapack/lapack_fortran_symbols.h"
 #include <complex>
 #include <cstddef>
+#include <vector>
 
 #ifndef lapack_complex_float
     #define lapack_complex_float std::complex<float>
@@ -19,6 +20,28 @@ using lapack_int = int;
 
 namespace eig::internal::lapack_interface {
     inline constexpr std::size_t fortran_charlen = 1;
+
+    template<typename Scalar>
+    void unpack_geev_vectors(const std::vector<std::complex<Scalar>> &eigvals, const std::vector<Scalar> &packed,
+                             std::vector<std::complex<Scalar>> &vectors) {
+        const auto rows = eigvals.size();
+        vectors.resize(packed.size());
+        for(std::size_t col = 0; col < rows; ++col) {
+            const auto offset = col * rows;
+            if(eigvals[col].imag() == Scalar{0}) {
+                for(std::size_t row = 0; row < rows; ++row) vectors[offset + row] = packed[offset + row];
+                continue;
+            }
+
+            // LAPACK stores the real and imaginary parts of the positive-imaginary eigenpair in adjacent columns.
+            for(std::size_t row = 0; row < rows; ++row) {
+                const auto index = offset + row;
+                vectors[index]        = {packed[index], packed[index + rows]};
+                vectors[index + rows] = std::conj(vectors[index]);
+            }
+            ++col;
+        }
+    }
 
     [[nodiscard]] inline int require_col_major(int matrix_layout) {
         return matrix_layout == LAPACK_COL_MAJOR ? 0 : -1;
