@@ -2,6 +2,8 @@ cmake-build*/
 .idea/
 .vscode/
 .tau/
+.cache/
+.serena/
 output/
 build/
 tmp/
@@ -35,3 +37,5 @@ act
 .codex
 .agents/
 AGENTS.md
+
+compile_commands.json

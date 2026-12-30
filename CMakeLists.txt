@@ -135,12 +135,23 @@ add_subdirectory(docs)  # Build documentation with doxygen
 ## NINJA TRACING
 #############################
 if(CMAKE_GENERATOR MATCHES Ninja)
-    add_custom_command(
-            TARGET xDMRG++ POST_BUILD
-            COMMAND ${CMAKE_MAKE_PROGRAM} -C ${CMAKE_BINARY_DIR} -t recompact
-            COMMAND python ${CMAKE_CURRENT_LIST_DIR}/ninjatracing --showall ${CMAKE_BINARY_DIR}/.ninja_log > ${CMAKE_BINARY_DIR}/.ninja_trace.json
-            BYPRODUCTS ${CMAKE_BINARY_DIR}/.ninja_trace.json
-            WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
-            COMMENT "Generating ninja build statistics"
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_FOUND)
+        add_custom_command(
+                TARGET xDMRG++ POST_BUILD
+
+if(CMAKE_EXPORT_COMPILE_COMMANDS)
+    file(CREATE_LINK
+            "${PROJECT_BINARY_DIR}/compile_commands.json"
+            "${PROJECT_SOURCE_DIR}/compile_commands.json"
+            SYMBOLIC
+            RESULT _result
     )
+endif()                COMMAND ${CMAKE_MAKE_PROGRAM} -C ${CMAKE_BINARY_DIR} -t recompact
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/ninjatracing --showall ${CMAKE_BINARY_DIR}/.ninja_log > ${CMAKE_BINARY_DIR}/.ninja_trace.json
+                BYPRODUCTS ${CMAKE_BINARY_DIR}/.ninja_trace.json
+                WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
+                COMMENT "Generating ninja build statistics"
+        )
+    endif()
 endif()
