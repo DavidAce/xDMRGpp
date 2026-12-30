@@ -43,7 +43,7 @@ void tools::finite::bex::internal::run_expansion_term_mixer(TensorsFinite<Scalar
     optm.eigs_iter_max                        = 1;
     optm.eigs_lib                             = enum2sv(settings::solvers::eig::eigslib);
     optm.eigs_residual_correction_type        = "CHEAP_OLSEN";
-    optm.eigs_preconditioner_type             = "JACO";
+    optm.eigs_preconditioner_type             = "JACOBI";
     optm.eigs_nev                             = 1;
     optm.eigs_abstol                          = settings::solvers::eig::abstol_max;
     optm.eigs_reltol                          = settings::solvers::eig::reltol_max;

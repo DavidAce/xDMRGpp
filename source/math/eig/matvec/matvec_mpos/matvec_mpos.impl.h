@@ -20,6 +20,7 @@
 #include "tools/common/contraction/IterativeLinearSolverConfig.h"
 #include "tools/common/contraction/matrix_vector_product.h"
 #include "tools/common/contraction/MatrixLikeOperator.h"
+#include <algorithm>
 #include <Eigen/Cholesky>
 #include <Eigen/Eigenvalues>
 #include <math/stat.h>
@@ -1464,8 +1465,11 @@ typename MatVecMPOS<Scalar>::MatrixType MatVecMPOS<Scalar>::MultPX(const Eigen::
 }
 
 template<typename Scalar>
-void MatVecMPOS<Scalar>::MultPc([[maybe_unused]] const Scalar *mps_in_, [[maybe_unused]] Scalar *mps_out_, RealScalar shift) {
-    if(preconditioner == eig::Preconditioner::NONE) return;
+void MatVecMPOS<Scalar>::MultPc(const Scalar *mps_in_, Scalar *mps_out_, RealScalar shift) {
+    if(preconditioner == eig::Preconditioner::NONE) {
+        if(mps_in_ != mps_out_) std::copy_n(mps_in_, size_mps, mps_out_);
+        return;
+    }
     CalcPc(shift); // Computes the diagonal jacobi blocks which are useful for both types of preconditioner.
 
     if(preconditioner == eig::Preconditioner::SOLVE) {
