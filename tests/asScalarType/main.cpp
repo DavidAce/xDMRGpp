@@ -7,7 +7,6 @@
 #include <Eigen/Core>
 #include <fmt/format.h>
 #include <fmt/std.h>
-#include <stdfloat>
 #include <unsupported/Eigen/CXX11/Tensor>
 
 template<typename Scalar>

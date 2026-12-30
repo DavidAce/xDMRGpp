@@ -292,56 +292,23 @@ namespace fmtwrap {
         }
     }
 
-    template<typename T, typename = void>
-    struct adapted_arg {
-        using type = bare_t<T>;
-    };
-
-    template<typename T>
-    struct adapted_arg<T, std::enable_if_t<is_project_wrapper<bare_t<T>>::value>> {
-        using type = bare_t<T>;
-    };
-
-    template<typename T>
-    struct adapted_arg<T, std::enable_if_t<extended_fp_scalar<T> || complex_floating_scalar<T>>> {
-        using type = fp<bare_t<T>>;
-    };
-
-    template<typename T>
-    struct adapted_arg<T, std::enable_if_t<path_like<T>>> {
-        using type = path_view;
-    };
-
-    template<typename T>
-    struct adapted_arg<T, std::enable_if_t<optional_like<T>>> {
-        using type = optional_view<typename bare_t<T>::value_type>;
-    };
-
-    template<typename T>
-    struct adapted_arg<T, std::enable_if_t<indexed_range<T>>> {
-        using type = indexed_view<bare_t<T>>;
-    };
-
-    template<typename T>
-    struct adapted_arg<T, std::enable_if_t<iterable_range<T>>> {
-        using type = listed_view<bare_t<T>>;
-    };
-
-    template<typename T>
-    struct adapted_arg<T, std::enable_if_t<!iterable_range<T> && contiguous_floating_range<T>>> {
-        using type = dense_view<range_value_t<T>>;
-    };
-
-    template<typename T>
-    using adapted_arg_t = typename adapted_arg<T>::type;
 }
 
 namespace fmw {
-    using fmtwrap::adapted_arg_t;
-
     template<typename T>
     constexpr decltype(auto) wrap(T &&value) {
         return fmtwrap::adapt(std::forward<T>(value));
+    }
+
+    template<typename T>
+    using adapted_arg_t = decltype(fmw::wrap(std::declval<T>()));
+
+    template<typename... Args>
+    using format_string = fmt::format_string<adapted_arg_t<Args>...>;
+
+    template<typename... Args>
+    std::string format(format_string<Args...> fs, Args &&...args) {
+        return fmt::format(fs, fmw::wrap(std::forward<Args>(args))...);
     }
 
     template<typename Range>

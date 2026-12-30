@@ -26,7 +26,7 @@ SOFTWARE.
 #include "math/cast.h"
 #include <algorithm>
 #include <cmath>
-#include <fmt/core.h>
+#include <fmt/format.h>
 #include <numeric>
 
 size_t map_to_idx(double val, double in_min, double in_max, size_t num_steps) {
